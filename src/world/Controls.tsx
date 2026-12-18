@@ -43,9 +43,12 @@ export function hitTest(cam: PerspectiveCamera, ndcX: number, ndcY: number): Hit
   return null;
 }
 
+/** Keys meant for a text field or the folder tree, not for moving the map. */
 function isTyping(e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement | null;
-  return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+  if (!t) return false;
+  if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable) return true;
+  return e.key !== "Escape" && !!t.closest?.('[role="tree"]');
 }
 
 /** Fly out one level from the current focus. */

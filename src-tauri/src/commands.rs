@@ -97,6 +97,26 @@ pub async fn save_layout_cache(root: String, json: String) -> R<()> {
 }
 
 #[tauri::command]
+pub async fn clone_remote(url: String) -> R<String> {
+    blocking(move || api::clone_remote(&url)).await
+}
+
+#[tauri::command]
+pub fn cancel_clone() {
+    api::cancel_clone();
+}
+
+#[tauri::command]
+pub async fn list_remotes() -> R<Vec<RemoteRepo>> {
+    blocking(api::list_remotes).await
+}
+
+#[tauri::command]
+pub async fn remove_remote(path: String) -> R<()> {
+    blocking(move || api::remove_remote(&path)).await
+}
+
+#[tauri::command]
 pub fn get_launch_args() -> LaunchArgs {
     api::launch_args()
 }

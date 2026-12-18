@@ -6,6 +6,7 @@ pub mod cache;
 pub mod cli;
 pub mod commands;
 pub mod config;
+pub mod remote;
 pub mod repo;
 pub mod server;
 pub mod types;
@@ -27,6 +28,7 @@ pub fn run(launch_path: Option<String>) {
                     types::RepoEvent::FsChanged { .. } => "fs_changed",
                     types::RepoEvent::StatusChanged { .. } => "status_changed",
                     types::RepoEvent::HeadChanged { .. } => "head_changed",
+                    types::RepoEvent::CloneProgress { .. } => "clone_progress",
                 };
                 let _ = handle.emit(name, &ev);
             }));
@@ -50,6 +52,10 @@ pub fn run(launch_path: Option<String>) {
             commands::load_layout_cache,
             commands::save_layout_cache,
             commands::get_launch_args,
+            commands::clone_remote,
+            commands::cancel_clone,
+            commands::list_remotes,
+            commands::remove_remote,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Gitlands");

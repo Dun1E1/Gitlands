@@ -33,6 +33,10 @@ export function Search() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpen(!useApp.getState().searchOpen);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        const st = useApp.getState();
+        st.updateSettings({ tree: !st.settings.tree });
       }
     };
     window.addEventListener("keydown", onKey);

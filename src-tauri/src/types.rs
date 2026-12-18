@@ -255,6 +255,25 @@ pub enum RepoEvent {
     StatusChanged { root: String },
     /// HEAD or refs moved (commit, checkout).
     HeadChanged { root: String },
+    /// Downloading a remote repository: git's current phase and, when known, its percentage.
+    CloneProgress { url: String, phase: String, percent: Option<u32> },
+}
+
+/// A repository Gitlands downloaded (see `remote.rs`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RemoteRepo {
+    /// The remote's address, with any credentials removed.
+    pub url: String,
+    /// e.g. "owner/repo".
+    pub name: String,
+    /// Local clone, "/" separators.
+    pub path: String,
+    /// When it was last fetched (RFC 3339).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub updated_at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

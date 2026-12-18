@@ -1,4 +1,5 @@
 import { useApp } from "../store";
+import { CloneToast, RemoteForm } from "./OpenRemote";
 
 export function Onboarding() {
   const onboarded = useApp((s) => s.settings.onboarded);
@@ -56,6 +57,10 @@ export function Welcome() {
             <button className="btn primary">Open</button>
           </form>
         )}
+        <div className="welcome-or">
+          <span>or open one from the web</span>
+        </div>
+        <RemoteForm />
         <p className="muted small">
           Tip: run <code>gitlands path/to/repo</code> to open a repo directly.
         </p>
@@ -69,6 +74,7 @@ export function Toasts() {
   const loading = useApp((s) => s.loading);
   return (
     <div className="toasts" aria-live="polite">
+      <CloneToast />
       {loading && (
         <div className="toast loading">
           <span className="spinner" /> {loading}

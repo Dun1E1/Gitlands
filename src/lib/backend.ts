@@ -11,6 +11,7 @@ import type {
   HistorySummary,
   LaunchArgs,
   RefInfo,
+  RemoteRepo,
   RepoEvent,
   RepoSnapshot,
   ScanOptions,
@@ -37,6 +38,11 @@ export interface Backend {
   loadLayoutCache(root: string): Promise<string | null>;
   saveLayoutCache(root: string, json: string): Promise<void>;
   getLaunchArgs(): Promise<LaunchArgs>;
+  /** Download a repository that isn't on disk (or update an earlier download); resolves to its local path. */
+  cloneRemote(url: string): Promise<string>;
+  cancelClone(): Promise<void>;
+  listRemotes(): Promise<RemoteRepo[]>;
+  removeRemote(path: string): Promise<void>;
   /** Pick a folder (desktop only; HTTP mode returns null). */
   pickFolder(): Promise<string | null>;
   onEvent(cb: (e: RepoEvent) => void): () => void;
@@ -65,6 +71,10 @@ function makeBackend(kind: Backend["kind"], call: Call, onEvent: Backend["onEven
     loadLayoutCache: (root) => c("load_layout_cache", { root }),
     saveLayoutCache: (root, json) => c("save_layout_cache", { root, json }),
     getLaunchArgs: () => c("get_launch_args"),
+    cloneRemote: (url) => c("clone_remote", { url }),
+    cancelClone: () => c("cancel_clone"),
+    listRemotes: () => c("list_remotes"),
+    removeRemote: (path) => c("remove_remote", { path }),
     pickFolder,
     onEvent,
   };
@@ -78,7 +88,7 @@ async function tauriBackend(): Promise<Backend> {
   const { invoke } = await import("@tauri-apps/api/core");
   const { listen } = await import("@tauri-apps/api/event");
   const onEvent: Backend["onEvent"] = (cb) => {
-    const offs: Array<Promise<() => void>> = ["fs_changed", "status_changed", "head_changed"].map((name) =>
+    const offs: Array<Promise<() => void>> = ["fs_changed", "status_changed", "head_changed", "clone_progress"].map((name) =>
       listen<RepoEvent>(name, (e) => cb(e.payload)),
     );
     return () => offs.forEach((p) => p.then((off) => off()));

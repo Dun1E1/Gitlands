@@ -4,6 +4,8 @@ import { HISTORY, LOD, WATCH, WORLD } from "../config";
 import { layoutClient } from "../layout/client";
 import { buildLayoutTree } from "../layout/weights";
 import { getBackend, type Backend } from "../lib/backend";
+import { remoteName, sameRepoPath } from "../lib/remote";
+export { remoteName, sameRepoPath };
 import { nodeId } from "../lib/hash";
 import type {
   CommitInfo,
@@ -13,6 +15,7 @@ import type {
   HistorySummary,
   MapNode,
   RefInfo,
+  RemoteRepo,
   RepoEvent,
   RepoSnapshot,
   ScanOptions,
@@ -72,10 +75,21 @@ export interface AppState {
   /** Bumped when any world's layout changes. */
   layoutTick: number;
   fileDetails: Record<string, FileDetails | "loading" | "error">;
+  /** Repositories downloaded earlier (most recent first). */
+  remotes: RemoteRepo[];
+  /** A download in progress: what's being fetched, and git's progress. */
+  cloning: { name: string; phase: string | null; percent: number | null } | null;
+  remoteOpen: boolean;
 
   init(): Promise<void>;
   openRepo(path: string, opts?: { push?: boolean }): Promise<void>;
   pickAndOpen(): Promise<void>;
+  /** Open a repository by its address (https, ssh or owner/repo), downloading it first. */
+  openRemote(url: string): Promise<void>;
+  cancelClone(): void;
+  loadRemotes(): Promise<void>;
+  removeRemote(path: string): Promise<void>;
+  setRemoteOpen(open: boolean): void;
   back(): Promise<void>;
   rescan(): Promise<void>;
   refreshStatus(): Promise<void>;
@@ -169,6 +183,11 @@ export const useApp = create<AppState>((set, get) => {
   };
 
   const handleEvent = (e: RepoEvent) => {
+    if (e.type === "cloneProgress") {
+      const c = get().cloning;
+      if (c) set({ cloning: { ...c, phase: e.phase, percent: e.percent } });
+      return;
+    }
     const { root } = get();
     if (!root || e.root.toLowerCase() !== root.toLowerCase()) return;
     if (e.type === "fsChanged" || e.type === "statusChanged") {
@@ -213,6 +232,9 @@ export const useApp = create<AppState>((set, get) => {
     settings: loadSettings(),
     layoutTick: 0,
     fileDetails: {},
+    remotes: [],
+    cloning: null,
+    remoteOpen: false,
 
     async init() {
       const backend = await getBackend();
@@ -221,6 +243,7 @@ export const useApp = create<AppState>((set, get) => {
       rig.setFlat(get().settings.flat);
       unlisten?.();
       unlisten = backend.onEvent(handleEvent);
+      void get().loadRemotes();
       try {
         const launch = await backend.getLaunchArgs();
         if (launch.path) await get().openRepo(launch.path);
@@ -232,7 +255,7 @@ export const useApp = create<AppState>((set, get) => {
     async openRepo(path, opts = {}) {
       const { backend, settings, root: prevRoot } = get();
       if (!backend) return;
-      set({ loading: `Mapping ${path}…`, error: null });
+      set({ loading: `Mapping ${get().remotes.find((r) => sameRepoPath(r.path, path))?.name ?? path}…`, error: null });
       try {
         const snap = await backend.openRepo(path, scanOptions(settings));
         if (prevRoot && prevRoot !== snap.root) backend.unwatchRepo(prevRoot).catch(() => {});
@@ -278,6 +301,58 @@ export const useApp = create<AppState>((set, get) => {
       const b = get().backend;
       const p = await b?.pickFolder();
       if (p) await get().openRepo(p);
+    },
+
+    async openRemote(url) {
+      const { backend, cloning } = get();
+      if (!backend || cloning || !url.trim()) return;
+      const name = remoteName(url);
+      set({ cloning: { name, phase: null, percent: null }, error: null, remoteOpen: false });
+      let path: string;
+      try {
+        path = await backend.cloneRemote(url.trim());
+      } catch (e) {
+        const msg = String(e).replace(/^Error: /, "");
+        set({ cloning: null, error: msg === "Cancelled." ? null : msg });
+        return;
+      }
+      set({ cloning: null });
+      void get().loadRemotes();
+      await get().openRepo(path);
+    },
+
+    cancelClone() {
+      void get().backend?.cancelClone();
+    },
+
+    async loadRemotes() {
+      const b = get().backend;
+      if (!b) return;
+      try {
+        set({ remotes: await b.listRemotes() });
+      } catch {
+        /* older backend or no cache dir: nothing to list */
+      }
+    },
+
+    async removeRemote(path) {
+      const { backend, root } = get();
+      if (!backend) return;
+      if (root && sameRepoPath(root, path)) {
+        set({ error: "Close this repository (open another one) before deleting its download." });
+        return;
+      }
+      try {
+        await backend.removeRemote(path);
+      } catch (e) {
+        set({ error: String(e) });
+      }
+      void get().loadRemotes();
+    },
+
+    setRemoteOpen(open) {
+      set({ remoteOpen: open });
+      if (open) void get().loadRemotes();
     },
 
     async back() {
@@ -520,6 +595,11 @@ export const useApp = create<AppState>((set, get) => {
     },
   };
 });
+
+/** The downloaded repo the app is showing, if it is one. */
+export function currentRemote(s: Pick<AppState, "root" | "remotes">): RemoteRepo | undefined {
+  return s.root ? s.remotes.find((r) => sameRepoPath(r.path, s.root!)) : undefined;
+}
 
 /** Status of a node in the main world (live mode only). */
 export function statusOf(id: string): FileStatus | undefined {

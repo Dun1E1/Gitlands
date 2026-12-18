@@ -21,6 +21,9 @@ export interface Settings {
   traffic: boolean;
   decorations: boolean;
   onboarded: boolean;
+  /** The folder tree sidebar on the left. */
+  tree: boolean;
+  treeWidth: number;
 }
 
 export const DEFAULT_EXCLUDED = [".git", "node_modules", "vendor", "dist", "target", "build", ".next", ".venv", "venv", "__pycache__", ".gradle", ".idea", ".cache"];
@@ -42,6 +45,8 @@ export const DEFAULT_SETTINGS: Settings = {
   traffic: true,
   decorations: true,
   onboarded: false,
+  tree: true,
+  treeWidth: 280,
 };
 
 const KEY = "gitlands.settings.v1";

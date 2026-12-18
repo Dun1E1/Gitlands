@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import { layoutClient } from "./layout/client";
 import { useApp } from "./store";
+import { FileTree } from "./ui/FileTree";
 import { Minimap } from "./ui/Minimap";
+import { RemoteDialog } from "./ui/OpenRemote";
 import { Onboarding, Toasts, Welcome } from "./ui/Overlays";
 import { ChangesPanel, CommitsPanel, LegendPanel, SettingsPanel } from "./ui/Panels";
 import { Search } from "./ui/Search";
@@ -36,6 +38,7 @@ export default function App() {
   const panel = useApp((s) => s.panel);
   const hasRepo = useApp((s) => s.worlds.length > 0);
   const flat = useApp((s) => s.settings.flat);
+  const tree = useApp((s) => s.settings.tree);
 
   useEffect(() => {
     void init();
@@ -44,21 +47,25 @@ export default function App() {
   return (
     <div className={`app ${flat ? "flat" : ""}`}>
       <TopBar />
-      <main className="stage">
-        {hasRepo && <Scene />}
-        {hasRepo && <Minimap />}
-        {panel === "changes" && <ChangesPanel />}
-        {panel === "commits" && <CommitsPanel />}
-        {panel === "legend" && <LegendPanel />}
-        {panel === "settings" && <SettingsPanel />}
-        <SidePanel />
-        <Tooltip />
-        <Welcome />
-        <Onboarding />
-        <Toasts />
-      </main>
+      <div className="workspace">
+        {hasRepo && tree && <FileTree />}
+        <main className="stage">
+          {hasRepo && <Scene />}
+          {hasRepo && <Minimap />}
+          {panel === "changes" && <ChangesPanel />}
+          {panel === "commits" && <CommitsPanel />}
+          {panel === "legend" && <LegendPanel />}
+          {panel === "settings" && <SettingsPanel />}
+          <SidePanel />
+          <Tooltip />
+          <Welcome />
+          <Onboarding />
+          <Toasts />
+        </main>
+      </div>
       {hasRepo && <Timeline />}
       <Search />
+      <RemoteDialog />
     </div>
   );
 }

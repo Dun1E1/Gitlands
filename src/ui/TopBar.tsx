@@ -1,4 +1,4 @@
-import { useApp } from "../store";
+import { currentRemote, useApp } from "../store";
 import { dirIdOf } from "../world/colors";
 import { viewState } from "../world/viewState";
 import { useFrameValue } from "./hooks";
@@ -34,12 +34,24 @@ export function TopBar() {
   const s = useApp();
   const main = s.worlds.find((w) => w.kind === "main");
   const multiWt = s.worktrees.length > 1;
+  const remote = currentRemote(s);
   return (
     <header className="topbar">
       <div className="brand" title="Gitlands">
         <span className="logo">🗺️</span>
         <span className="brand-name">Gitlands</span>
       </div>
+      {main && (
+        <button
+          className={`btn toggle ${s.settings.tree ? "on" : ""}`}
+          aria-pressed={s.settings.tree}
+          onClick={() => s.updateSettings({ tree: !s.settings.tree })}
+          title="Folder tree (Ctrl/Cmd+B)"
+          data-testid="toggle-tree"
+        >
+          🌳
+        </button>
+      )}
       {s.repoStack.length > 0 && (
         <button className="btn ghost" onClick={() => void s.back()} title="Back to the parent repository">
           ⟵ Back
@@ -48,6 +60,21 @@ export function TopBar() {
       {s.backend?.kind === "tauri" && (
         <button className="btn ghost" onClick={() => void s.pickAndOpen()} title="Open another repository">
           📂 Open
+        </button>
+      )}
+      {main && (
+        <button className="btn ghost" onClick={() => s.setRemoteOpen(true)} title="Open a repository from the web (GitHub, GitLab, …)" data-testid="open-remote">
+          🌐 Open URL
+        </button>
+      )}
+      {remote && (
+        <button
+          className="btn remote-chip"
+          onClick={() => void s.openRemote(remote.url)}
+          disabled={!!s.cloning || !remote.url}
+          title={`Downloaded from ${remote.url}. Click to fetch the latest version.`}
+        >
+          ☁ {remote.name} ⟳
         </button>
       )}
       {main && (

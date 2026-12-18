@@ -14,6 +14,7 @@ export type { MapNode } from "../bindings/MapNode";
 export type { NodeHistory } from "../bindings/NodeHistory";
 export type { NodeKind } from "../bindings/NodeKind";
 export type { RefInfo } from "../bindings/RefInfo";
+export type { RemoteRepo } from "../bindings/RemoteRepo";
 export type { Rename } from "../bindings/Rename";
 export type { RepoEvent } from "../bindings/RepoEvent";
 export type { RepoSnapshot } from "../bindings/RepoSnapshot";

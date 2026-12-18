@@ -85,6 +85,23 @@ pub fn resolve_root(path: &str) -> Result<String> {
     Ok(to_slash(&discover_root(Path::new(path))?))
 }
 
+/// Download a repository that isn't on disk (or update an earlier download); returns its local path.
+pub fn clone_remote(url: &str) -> Result<String> {
+    crate::remote::clone_remote(url, EVENT_SINK.get())
+}
+
+pub fn cancel_clone() {
+    crate::remote::cancel();
+}
+
+pub fn list_remotes() -> Result<Vec<RemoteRepo>> {
+    crate::remote::list_remotes()
+}
+
+pub fn remove_remote(path: &str) -> Result<()> {
+    crate::remote::remove_remote(path)
+}
+
 pub fn load_layout_cache(root: &str) -> Option<String> {
     crate::cache::load_layout_cache(Path::new(root))
 }
@@ -190,6 +207,7 @@ struct Args {
     line: Option<u32>,
     editor_command: Option<String>,
     json: Option<String>,
+    url: Option<String>,
 }
 
 fn req<T>(v: Option<T>, name: &str) -> Result<T> {
@@ -220,6 +238,13 @@ pub fn dispatch(cmd: &str, args: Value) -> Result<Value> {
         "load_layout_cache" => json!(load_layout_cache(&root()?)),
         "save_layout_cache" => json!(save_layout_cache(&root()?, &req(a.json.clone(), "json")?)?),
         "get_launch_args" => json!(launch_args()),
+        "clone_remote" => json!(clone_remote(&req(a.url.clone(), "url")?)?),
+        "cancel_clone" => {
+            cancel_clone();
+            Value::Null
+        }
+        "list_remotes" => json!(list_remotes()?),
+        "remove_remote" => json!(remove_remote(&req(a.path.clone(), "path")?)?),
         other => bail!("unknown command `{other}`"),
     })
 }

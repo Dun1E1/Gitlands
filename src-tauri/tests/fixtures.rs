@@ -240,3 +240,49 @@ fn watcher_reports_edits() {
     gitlands_lib::watch::unwatch_repo(&root);
     assert!(seen, "fs_changed for e.ts within 1 s");
 }
+
+#[test]
+fn remote_repos_clone_update_list_and_remove() {
+    use gitlands_lib::remote;
+    let (_src_tmp, src) = private_sketch();
+    let cache = tempfile::tempdir().unwrap();
+    std::env::set_var("GITLANDS_REMOTES_DIR", cache.path());
+    let url = format!("file:///{}", gitlands_lib::util::to_slash(&src).trim_start_matches('/'));
+
+    // First open: a fresh clone with the committed tree (local edits in the source don't travel).
+    let local = remote::clone_remote(&url, None).unwrap();
+    assert!(Path::new(&local).join(".git").is_dir());
+    assert!(!local.ends_with(".partial"));
+    let snap = scan::open_repo(Path::new(&local), &opts()).unwrap();
+    assert!(snap.nodes.contains_key(&node_id("A/C/D/F/f.ts")));
+    assert!(!snap.nodes.contains_key(&node_id("A/C/E/scratch.ts")), "untracked files aren't cloned");
+
+    // Second open: fetches new upstream commits into the same folder, on a real branch.
+    std::fs::write(src.join("A/new.ts"), "export const n = 1;
+").unwrap();
+    let git = |args: &[&str]| assert!(Command::new("git").current_dir(&src).args(args).status().unwrap().success());
+    git(&["add", "A/new.ts"]);
+    git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "add new"]);
+    assert_eq!(remote::clone_remote(&url, None).unwrap(), local);
+    assert!(Path::new(&local).join("A/new.ts").is_file());
+    let branch = gitlands_lib::util::git(Path::new(&local), &["branch", "--show-current"]).unwrap();
+    assert!(!branch.trim().is_empty(), "should be on a branch, not detached");
+
+    let listed = remote::list_remotes().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].path, local);
+    assert!(listed[0].name.ends_with("sketch"));
+
+    // Only folders inside the remotes cache can be removed.
+    assert!(remote::remove_remote(&gitlands_lib::util::to_slash(&src)).is_err());
+    remote::remove_remote(&local).unwrap();
+    assert!(!Path::new(&local).exists());
+    assert!(remote::list_remotes().unwrap().is_empty());
+
+    // Bad addresses fail with a readable message, and leave nothing behind.
+    let missing = format!("{url}-missing");
+    let err = remote::clone_remote(&missing, None).unwrap_err().to_string();
+    assert!(err.contains("Couldn't"), "{err}");
+    assert!(remote::list_remotes().unwrap().is_empty());
+    std::env::remove_var("GITLANDS_REMOTES_DIR");
+}
