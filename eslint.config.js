@@ -23,6 +23,6 @@ export default tseslint.config(
   },
   {
     files: ["scripts/**/*.{js,mjs}"],
-    languageOptions: { globals: { process: "readonly", console: "readonly", window: "readonly", document: "readonly", performance: "readonly" } },
+    languageOptions: { globals: { process: "readonly", console: "readonly", window: "readonly", document: "readonly", performance: "readonly", setTimeout: "readonly", requestAnimationFrame: "readonly" } },
   },
 );
