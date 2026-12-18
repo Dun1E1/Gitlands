@@ -22,11 +22,16 @@ See [SPEC.MD](SPEC.MD) for the full design.
 ## Develop
 
 You need Node 22.18 or newer (24 recommended), pnpm 9, a Rust stable toolchain, git and bash.
-On Linux you also need the [Tauri system dependencies](https://tauri.app/start/prerequisites/).
+
+- **macOS:** `xcode-select --install` (the C toolchain and git), then
+  `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` for Rust, `brew install node`,
+  and `npm install -g pnpm@9`. Open a new terminal afterwards so `cargo` is on PATH.
+- **Linux:** also the [Tauri system dependencies](https://tauri.app/start/prerequisites/).
+- **Windows:** see the notes below.
 
 ```sh
 pnpm install
-pnpm build            # tauri embeds dist/, so build the frontend once before any cargo command
+pnpm build            # the web UI; until then the app embeds a placeholder page
 pnpm fixtures         # creates fixtures/sketch and fixtures/medium (git repos)
 pnpm tauri dev        # desktop app with hot reload, on the repo you are in
 pnpm tauri dev fixtures/medium   # …or on any repo path

@@ -1,3 +1,0 @@
-[env]
-# ts-rs writes generated TypeScript bindings here (run `cargo test` to regenerate).
-TS_RS_EXPORT_DIR = { value = "../src/bindings", relative = true }

@@ -1,0 +1,4 @@
+[env]
+# ts-rs writes the generated TypeScript types here, whichever directory cargo runs from
+# (repo root with --manifest-path, or src-tauri/ under `tauri dev`).
+TS_RS_EXPORT_DIR = { value = "src/bindings", relative = true }
