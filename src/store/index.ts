@@ -1,0 +1,529 @@
+/** App state (zustand). Geometry lives in the layout client; camera pose in the rig. */
+import { create } from "zustand";
+import { HISTORY, LOD, WATCH, WORLD } from "../config";
+import { layoutClient } from "../layout/client";
+import { buildLayoutTree } from "../layout/weights";
+import { getBackend, type Backend } from "../lib/backend";
+import { nodeId } from "../lib/hash";
+import type {
+  CommitInfo,
+  CompareResult,
+  FileDetails,
+  FileStatus,
+  HistorySummary,
+  MapNode,
+  RefInfo,
+  RepoEvent,
+  RepoSnapshot,
+  ScanOptions,
+  Worktree,
+} from "../lib/types";
+import { frameRadius, rig } from "../world/rig";
+import { loadSettings, prefersReducedMotion, saveSettings, type Settings } from "./settings";
+
+export type CompareMark = "added" | "removed" | "modified" | "renamed";
+
+export interface WorldInfo {
+  id: string;
+  root: string;
+  label: string;
+  kind: "main" | "worktree";
+  branch: string | null;
+  /** World-space offset of this island (x, z). */
+  offset: [number, number];
+  snapshot: RepoSnapshot;
+  /** Per-node markers: compare results, or differences from the main worktree. */
+  marks?: Map<string, CompareMark>;
+}
+
+export interface Sel {
+  world: string;
+  id: string;
+}
+
+export type Panel = "none" | "changes" | "commits" | "settings" | "legend";
+
+export interface AppState {
+  backend: Backend | null;
+  error: string | null;
+  loading: string | null;
+  root: string | null;
+  /** Parent repos when we've entered submodules (for "back"). */
+  repoStack: string[];
+  live: RepoSnapshot | null;
+  worlds: WorldInfo[];
+  statuses: Map<string, FileStatus>;
+  statusVersion: number;
+  history: HistorySummary | null;
+  timeline: CommitInfo[];
+  /** Index into `timeline` while time travelling; null = live working tree. */
+  timeIndex: number | null;
+  refs: RefInfo[];
+  compare: { base: string; head: string; result: CompareResult } | null;
+  worktrees: Worktree[];
+  archipelago: boolean;
+  selection: Sel | null;
+  hover: Sel | null;
+  pin: Sel | null;
+  highlight: { sha: string; summary: string; ids: string[] } | null;
+  panel: Panel;
+  searchOpen: boolean;
+  settings: Settings;
+  /** Bumped when any world's layout changes. */
+  layoutTick: number;
+  fileDetails: Record<string, FileDetails | "loading" | "error">;
+
+  init(): Promise<void>;
+  openRepo(path: string, opts?: { push?: boolean }): Promise<void>;
+  pickAndOpen(): Promise<void>;
+  back(): Promise<void>;
+  rescan(): Promise<void>;
+  refreshStatus(): Promise<void>;
+  loadHistory(): Promise<void>;
+  setTimeIndex(i: number | null): Promise<void>;
+  startCompare(base: string, head: string): Promise<void>;
+  stopCompare(): void;
+  setArchipelago(on: boolean): Promise<void>;
+  select(s: Sel | null): void;
+  setHover(s: Sel | null): void;
+  flyTo(s: Sel, opts?: { pin?: boolean; select?: boolean }): Promise<void>;
+  flyHome(): void;
+  highlightCommit(c: CommitInfo | null): Promise<void>;
+  loadFileDetails(path: string): Promise<void>;
+  setPanel(p: Panel): void;
+  setSearchOpen(open: boolean): void;
+  updateSettings(patch: Partial<Settings>): void;
+  openInEditor(path: string, line?: number): Promise<void>;
+  reveal(path: string): Promise<void>;
+}
+
+const snapshotCache = new Map<string, RepoSnapshot>();
+let statusTimer: ReturnType<typeof setTimeout> | null = null;
+let rescanTimer: ReturnType<typeof setTimeout> | null = null;
+let seedsTimer: ReturnType<typeof setTimeout> | null = null;
+let unlisten: (() => void) | null = null;
+
+function scanOptions(s: Settings): ScanOptions {
+  return { excludedDirs: s.excludedDirs, showExcludedAsFog: s.showFog };
+}
+
+/** Add ghost nodes (compare "removed") into a snapshot copy. */
+function withGhosts(snap: RepoSnapshot, paths: string[]): RepoSnapshot {
+  const nodes = { ...snap.nodes };
+  const touch = (id: string) => (nodes[id] = { ...nodes[id], children: [...nodes[id].children] });
+  for (const path of paths) {
+    const parts = path.split("/");
+    let parentId = snap.rootId;
+    for (let i = 1; i <= parts.length; i++) {
+      const p = parts.slice(0, i).join("/");
+      const id = nodeId(p);
+      const isFile = i === parts.length;
+      if (!nodes[id]) {
+        const n: MapNode = {
+          id,
+          path: p,
+          name: parts[i - 1],
+          kind: isFile ? "file" : "dir",
+          parent: parentId,
+          children: [],
+          bytes: 0,
+          lines: isFile ? 1 : undefined,
+          fileCount: isFile ? 1 : 0,
+          status: isFile ? "deleted" : undefined,
+        };
+        nodes[id] = n;
+        touch(parentId);
+        nodes[parentId].children.push(id);
+        nodes[parentId].children.sort((a, b) => (nodes[a].name < nodes[b].name ? -1 : 1));
+      }
+      parentId = id;
+    }
+  }
+  return { ...snap, nodes };
+}
+
+export const useApp = create<AppState>((set, get) => {
+  const mainWorld = () => get().worlds.find((w) => w.kind === "main");
+
+  const scheduleSeedSave = () => {
+    if (seedsTimer) clearTimeout(seedsTimer);
+    seedsTimer = setTimeout(async () => {
+      const { root, backend, timeIndex, compare } = get();
+      if (!root || !backend || timeIndex !== null || compare) return;
+      const json = await layoutClient().seeds("main");
+      if (json) backend.saveLayoutCache(root, json).catch(() => {});
+    }, 3000);
+  };
+
+  layoutClient().subscribe(() => {
+    set((s) => ({ layoutTick: s.layoutTick + 1 }));
+    scheduleSeedSave();
+  });
+
+  /** Replace the main world's displayed snapshot (live / commit / compare) with a morph. */
+  const showSnapshot = (snap: RepoSnapshot, marks?: Map<string, CompareMark>) => {
+    set((s) => ({
+      worlds: s.worlds.map((w) => (w.kind === "main" ? { ...w, snapshot: snap, marks, branch: snap.head.branch } : w)),
+    }));
+    layoutClient().setTree("main", buildLayoutTree(snap));
+  };
+
+  const handleEvent = (e: RepoEvent) => {
+    const { root } = get();
+    if (!root || e.root.toLowerCase() !== root.toLowerCase()) return;
+    if (e.type === "fsChanged" || e.type === "statusChanged") {
+      if (statusTimer) clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => void get().refreshStatus(), WATCH.refreshDebounceMs);
+      if (e.type === "fsChanged") {
+        // Sizes / line counts: refresh the geometry once things settle.
+        if (rescanTimer) clearTimeout(rescanTimer);
+        rescanTimer = setTimeout(() => void get().rescan(), 1500);
+      }
+    } else if (e.type === "headChanged") {
+      void get().rescan();
+      void get().loadHistory();
+      const b = get().backend;
+      if (b) b.getTimeline(root, HISTORY.timelineMax).then((timeline) => set({ timeline })).catch(() => {});
+    }
+  };
+
+  return {
+    backend: null,
+    error: null,
+    loading: null,
+    root: null,
+    repoStack: [],
+    live: null,
+    worlds: [],
+    statuses: new Map(),
+    statusVersion: 0,
+    history: null,
+    timeline: [],
+    timeIndex: null,
+    refs: [],
+    compare: null,
+    worktrees: [],
+    archipelago: false,
+    selection: null,
+    hover: null,
+    pin: null,
+    highlight: null,
+    panel: "none",
+    searchOpen: false,
+    settings: loadSettings(),
+    layoutTick: 0,
+    fileDetails: {},
+
+    async init() {
+      const backend = await getBackend();
+      set({ backend });
+      rig.reducedMotion = prefersReducedMotion(get().settings);
+      rig.setFlat(get().settings.flat);
+      unlisten?.();
+      unlisten = backend.onEvent(handleEvent);
+      try {
+        const launch = await backend.getLaunchArgs();
+        if (launch.path) await get().openRepo(launch.path);
+      } catch (e) {
+        set({ error: String(e) });
+      }
+    },
+
+    async openRepo(path, opts = {}) {
+      const { backend, settings, root: prevRoot } = get();
+      if (!backend) return;
+      set({ loading: `Mapping ${path}…`, error: null });
+      try {
+        const snap = await backend.openRepo(path, scanOptions(settings));
+        if (prevRoot && prevRoot !== snap.root) backend.unwatchRepo(prevRoot).catch(() => {});
+        const statuses = new Map<string, FileStatus>();
+        for (const n of Object.values(snap.nodes)) if (n.status && n.status !== "clean") statuses.set(n.id, n.status);
+        snapshotCache.clear();
+        set((s) => ({
+          root: snap.root,
+          repoStack: opts.push && prevRoot ? [...s.repoStack, prevRoot] : s.repoStack,
+          live: snap,
+          worlds: [{ id: "main", root: snap.root, label: snap.nodes[snap.rootId].name, kind: "main", branch: snap.head.branch, offset: [0, 0], snapshot: snap }],
+          statuses,
+          statusVersion: s.statusVersion + 1,
+          history: null,
+          timeline: [],
+          timeIndex: null,
+          compare: null,
+          archipelago: false,
+          worktrees: [],
+          selection: null,
+          pin: null,
+          highlight: null,
+          fileDetails: {},
+          loading: null,
+        }));
+        for (const w of [...layoutClient().worlds.keys()]) if (w !== "main") layoutClient().drop(w);
+        const seeds = await backend.loadLayoutCache(snap.root).catch(() => null);
+        layoutClient().init("main", buildLayoutTree(snap), settings.algo, seeds, LOD.eagerDepth);
+        rig.bounds = { minX: -WORLD.islandSpacing * 0.6, maxX: WORLD.islandSpacing * 0.6, minZ: -WORLD.islandSpacing * 0.6, maxZ: WORLD.islandSpacing * 0.6 };
+        rig.flyTo(0, 0, 560, { instant: true });
+        backend.watchRepo(snap.root).catch((e) => console.warn("watch failed", e));
+        void get().loadHistory();
+        backend.getTimeline(snap.root, HISTORY.timelineMax).then((timeline) => set({ timeline })).catch(() => {});
+        backend.listRefs(snap.root).then((refs) => set({ refs })).catch(() => {});
+        backend.listWorktrees(snap.root).then((worktrees) => set({ worktrees })).catch(() => {});
+        document.title = `${snap.nodes[snap.rootId].name} — Gitlands`;
+      } catch (e) {
+        set({ loading: null, error: String(e) });
+      }
+    },
+
+    async pickAndOpen() {
+      const b = get().backend;
+      const p = await b?.pickFolder();
+      if (p) await get().openRepo(p);
+    },
+
+    async back() {
+      const stack = get().repoStack;
+      if (!stack.length) return;
+      const prev = stack[stack.length - 1];
+      set({ repoStack: stack.slice(0, -1) });
+      await get().openRepo(prev, { push: false });
+    },
+
+    async rescan() {
+      const { backend, root, settings, timeIndex, compare } = get();
+      if (!backend || !root) return;
+      try {
+        const snap = await backend.openRepo(root, scanOptions(settings));
+        const statuses = new Map<string, FileStatus>();
+        for (const n of Object.values(snap.nodes)) if (n.status && n.status !== "clean") statuses.set(n.id, n.status);
+        set((s) => ({ live: snap, statuses, statusVersion: s.statusVersion + 1 }));
+        if (timeIndex === null && !compare) showSnapshot(snap);
+      } catch (e) {
+        console.warn("rescan failed", e);
+      }
+    },
+
+    async refreshStatus() {
+      const { backend, root, live } = get();
+      if (!backend || !root || !live) return;
+      try {
+        const report = await backend.getStatus(root);
+        const statuses = new Map<string, FileStatus>();
+        let structural = false;
+        for (const e of report.entries) {
+          statuses.set(e.id, e.status);
+          if (!live.nodes[e.id]) structural = true;
+        }
+        // A file that was untracked/deleted and now is gone/back also changes the tree.
+        for (const [id, st] of get().statuses) if ((st === "untracked" || st === "deleted") && !statuses.has(id)) structural = true;
+        set((s) => ({ statuses, statusVersion: s.statusVersion + 1 }));
+        if (structural) {
+          if (rescanTimer) clearTimeout(rescanTimer);
+          await get().rescan();
+        }
+      } catch (e) {
+        console.warn("status failed", e);
+      }
+    },
+
+    async loadHistory() {
+      const { backend, root, settings } = get();
+      if (!backend || !root) return;
+      try {
+        const history = await backend.getHistory(root, { sinceDays: settings.heatDays, maxCommits: HISTORY.maxCommits });
+        if (get().root === root) set({ history });
+      } catch {
+        set({ history: null });
+      }
+    },
+
+    async setTimeIndex(i) {
+      const { backend, root, timeline, live } = get();
+      if (!backend || !root || !live) return;
+      if (i === null) {
+        set({ timeIndex: null });
+        showSnapshot(live);
+        return;
+      }
+      set({ timeIndex: i, compare: null });
+      const sha = timeline[i]?.sha;
+      if (!sha) return;
+      let snap = snapshotCache.get(sha);
+      if (!snap) {
+        try {
+          snap = await backend.snapshotAt(root, sha, scanOptions(get().settings));
+          snapshotCache.set(sha, snap);
+        } catch (e) {
+          set({ error: String(e) });
+          return;
+        }
+      }
+      if (get().timeIndex === i) showSnapshot(snap);
+    },
+
+    async startCompare(base, head) {
+      const { backend, root } = get();
+      if (!backend || !root) return;
+      set({ loading: `Comparing ${base}…${head}`, timeIndex: null });
+      try {
+        const [result, headSnap] = await Promise.all([backend.compareRefs(root, base, head), backend.snapshotAt(root, head, scanOptions(get().settings))]);
+        const snap = withGhosts(headSnap, result.removed);
+        const marks = new Map<string, CompareMark>();
+        for (const p of result.added) marks.set(nodeId(p), "added");
+        for (const p of result.removed) marks.set(nodeId(p), "removed");
+        for (const p of result.modified) marks.set(nodeId(p), "modified");
+        for (const r of result.renamed) marks.set(nodeId(r.to), "renamed");
+        set({ compare: { base, head, result }, loading: null });
+        showSnapshot(snap, marks);
+      } catch (e) {
+        set({ loading: null, error: String(e) });
+      }
+    },
+
+    stopCompare() {
+      const live = get().live;
+      set({ compare: null });
+      if (live) showSnapshot(live);
+    },
+
+    async setArchipelago(on) {
+      const { backend, root, worktrees, settings } = get();
+      if (!backend || !root) return;
+      for (const w of get().worlds) if (w.kind === "worktree") layoutClient().drop(w.id);
+      if (!on) {
+        set((s) => ({ archipelago: false, worlds: s.worlds.filter((w) => w.kind === "main") }));
+        rig.bounds = { minX: -WORLD.islandSpacing * 0.6, maxX: WORLD.islandSpacing * 0.6, minZ: -WORLD.islandSpacing * 0.6, maxZ: WORLD.islandSpacing * 0.6 };
+        return;
+      }
+      const main = mainWorld();
+      const others = worktrees.filter((w) => !w.isMain && w.path.toLowerCase() !== root.toLowerCase());
+      if (!main || !others.length) return;
+      set({ loading: "Charting the archipelago…" });
+      // The same seeds as the main island → identical base geography.
+      const seeds = await layoutClient().seeds("main");
+      const islands: WorldInfo[] = [];
+      for (const [i, wt] of others.entries()) {
+        try {
+          const snap = await backend.openRepo(wt.path, scanOptions(settings));
+          const diff = await backend.compareRefs(root, main.snapshot.head.sha || "HEAD", wt.head).catch(() => null);
+          const marks = new Map<string, CompareMark>();
+          for (const p of diff?.added ?? []) marks.set(nodeId(p), "added");
+          for (const p of diff?.modified ?? []) marks.set(nodeId(p), "modified");
+          for (const r of diff?.renamed ?? []) marks.set(nodeId(r.to), "renamed");
+          for (const n of Object.values(snap.nodes)) if (n.status && n.status !== "clean" && !marks.has(n.id)) marks.set(n.id, "modified");
+          const id = "wt:" + wt.path;
+          islands.push({ id, root: snap.root, label: wt.branch ?? wt.head.slice(0, 7), kind: "worktree", branch: wt.branch, offset: [(i + 1) * WORLD.islandSpacing, 0], snapshot: snap, marks });
+          layoutClient().init(id, buildLayoutTree(snap), settings.algo, seeds, LOD.eagerDepth);
+        } catch (e) {
+          console.warn("worktree failed", wt.path, e);
+        }
+      }
+      const maxX = islands.length * WORLD.islandSpacing + WORLD.islandSpacing * 0.6;
+      rig.bounds = { minX: -WORLD.islandSpacing * 0.6, maxX, minZ: -WORLD.islandSpacing * 0.6, maxZ: WORLD.islandSpacing * 0.6 };
+      set((s) => ({ archipelago: true, loading: null, worlds: [...s.worlds.filter((w) => w.kind === "main"), ...islands] }));
+      rig.flyTo((islands.length * WORLD.islandSpacing) / 2, 0, (islands.length + 1) * WORLD.islandSpacing * 0.5);
+    },
+
+    select(s) {
+      set({ selection: s });
+      if (s) {
+        const w = get().worlds.find((x) => x.id === s.world);
+        const n = w?.snapshot.nodes[s.id];
+        if (n && n.kind === "file") void get().loadFileDetails(n.path);
+      }
+    },
+
+    setHover(s) {
+      const h = get().hover;
+      if (h?.id === s?.id && h?.world === s?.world) return;
+      set({ hover: s });
+    },
+
+    async flyTo(s, opts = {}) {
+      const w = get().worlds.find((x) => x.id === s.world);
+      if (!w) return;
+      await layoutClient().ensure(s.world, [s.id]);
+      const wl = layoutClient().worlds.get(s.world);
+      if (!wl) return;
+      const [ox, oz] = w.offset;
+      const region = wl.regions.get(s.id);
+      const b = wl.buildings.get(s.id);
+      if (region) {
+        rig.flyTo(ox + region.centroid[0], oz + region.centroid[1], frameRadius(region));
+      } else if (b) {
+        rig.flyTo(ox + b.x, oz + b.y, Math.max(b.size * 5, 3));
+      }
+      if (opts.pin) set({ pin: s });
+      if (opts.select !== false) get().select(s);
+    },
+
+    flyHome() {
+      rig.flyTo(0, 0, 560);
+    },
+
+    async highlightCommit(c) {
+      if (!c) {
+        set({ highlight: null });
+        return;
+      }
+      const ids = c.files.map((p) => nodeId(p)).filter((id) => mainWorld()?.snapshot.nodes[id]);
+      await layoutClient().ensure("main", ids);
+      set({ highlight: { sha: c.sha, summary: c.summary, ids } });
+    },
+
+    async loadFileDetails(path) {
+      const { backend, root, fileDetails } = get();
+      if (!backend || !root || fileDetails[path] && fileDetails[path] !== "error") return;
+      set((s) => ({ fileDetails: { ...s.fileDetails, [path]: "loading" } }));
+      try {
+        const d = await backend.getFileDetails(root, path);
+        set((s) => ({ fileDetails: { ...s.fileDetails, [path]: d } }));
+      } catch {
+        set((s) => ({ fileDetails: { ...s.fileDetails, [path]: "error" } }));
+      }
+    },
+
+    setPanel(p) {
+      set((s) => ({ panel: s.panel === p ? "none" : p }));
+    },
+
+    setSearchOpen(open) {
+      set({ searchOpen: open });
+    },
+
+    updateSettings(patch) {
+      const prev = get().settings;
+      const settings = { ...prev, ...patch };
+      saveSettings(settings);
+      set({ settings });
+      rig.reducedMotion = prefersReducedMotion(settings);
+      if (patch.flat !== undefined) rig.setFlat(settings.flat);
+      const relayout =
+        prev.algo !== settings.algo || prev.showFog !== settings.showFog || prev.excludedDirs.join() !== settings.excludedDirs.join();
+      if (relayout && get().root) void get().openRepo(get().root!, { push: false });
+      if (prev.heatDays !== settings.heatDays) void get().loadHistory();
+    },
+
+    async openInEditor(path, line) {
+      const { backend, root, settings } = get();
+      if (!backend || !root) return;
+      try {
+        await backend.openInEditor(root, path, line, settings.editorCommand || undefined);
+      } catch (e) {
+        set({ error: `Couldn't open the editor: ${e}` });
+      }
+    },
+
+    async reveal(path) {
+      const { backend, root } = get();
+      if (!backend || !root) return;
+      await backend.revealInFileManager(root, path).catch((e) => set({ error: String(e) }));
+    },
+  };
+});
+
+/** Status of a node in the main world (live mode only). */
+export function statusOf(id: string): FileStatus | undefined {
+  const s = useApp.getState();
+  if (s.timeIndex !== null || s.compare) return undefined;
+  return s.statuses.get(id);
+}

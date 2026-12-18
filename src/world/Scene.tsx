@@ -1,0 +1,45 @@
+import { Canvas } from "@react-three/fiber";
+import { useState } from "react";
+import { CAMERA } from "../config";
+import { PALETTES } from "../lib/palette";
+import { useApp } from "../store";
+import { Buildings } from "./Buildings";
+import { Controls } from "./Controls";
+import { Extras } from "./Extras";
+import { FrameDriver } from "./FrameDriver";
+import { Labels } from "./Labels";
+import { Sea } from "./Sea";
+import { Terrain } from "./Terrain";
+
+export function Scene() {
+  const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
+  const palette = useApp((s) => s.settings.palette);
+  const sky = PALETTES[palette].sky;
+  return (
+    <div className="scene">
+      <Canvas
+        dpr={[1, 2]}
+        gl={{ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: false }}
+        camera={{ fov: CAMERA.fovDeg, near: 0.1, far: 10000, position: [0, 800, 800] }}
+        onCreated={(state) => {
+          state.gl.setClearColor(sky);
+          const dbg = (window as { __gitlands?: Record<string, unknown> }).__gitlands;
+          if (dbg) dbg.three = state;
+        }}
+      >
+        <color attach="background" args={[sky]} />
+        <fog attach="fog" args={[sky, 2500, 9000]} />
+        <hemisphereLight args={["#fff8ee", "#9ab8a0", 1.6]} />
+        <directionalLight position={[300, 600, 200]} intensity={1.7} color="#fff2dc" />
+        <FrameDriver />
+        <Sea />
+        <Terrain />
+        <Buildings />
+        <Extras />
+        <Controls />
+        <Labels container={overlay} />
+      </Canvas>
+      <div className="overlay" ref={setOverlay} />
+    </div>
+  );
+}

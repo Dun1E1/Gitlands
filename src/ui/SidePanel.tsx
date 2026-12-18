@@ -1,0 +1,158 @@
+/** Details + actions for the selected file or folder, with lazy file history. */
+import { BUILDING_LABEL, buildingType, biomeOf, BIOME_LABEL } from "../lib/classify";
+import { authorColor } from "../lib/palette";
+import { useApp } from "../store";
+import { fmtBytes, fmtDate, relTime } from "./hooks";
+
+const STATUS_TEXT: Record<string, string> = {
+  modified: "🏗 Modified (scaffolding)",
+  staged: "🚩 Staged (flag)",
+  untracked: "📐 Untracked (blueprint)",
+  deleted: "🪧 Deleted (for sale)",
+  conflicted: "🎈 Conflicted (warning balloon)",
+  renamed: "🪧 Renamed",
+};
+
+export function SidePanel() {
+  const s = useApp();
+  const sel = s.selection;
+  if (!sel) return null;
+  const w = s.worlds.find((x) => x.id === sel.world);
+  const node = w?.snapshot.nodes[sel.id];
+  if (!w || !node) return null;
+  const hist = w.kind === "main" ? s.history?.nodes[node.id] : undefined;
+  const status = w.kind === "main" ? s.statuses.get(node.id) : undefined;
+  const mark = w.marks?.get(node.id);
+  const details = node.kind === "file" ? s.fileDetails[node.path] : undefined;
+  const isFile = node.kind !== "dir";
+  const copy = () => navigator.clipboard?.writeText(node.path).catch(() => {});
+
+  return (
+    <aside className="panel side" aria-label="Details" data-testid="side-panel">
+      <div className="panel-head">
+        <h2 title={node.path}>
+          {node.kind === "dir" ? "🏞" : node.kind === "submodule" ? "🏝" : "🏠"} {node.name || "(root)"}
+        </h2>
+        <button className="close" onClick={() => s.select(null)} aria-label="Close">
+          ×
+        </button>
+      </div>
+      <div className="path mono">{node.path || "/"}</div>
+      <dl className="facts">
+        {isFile ? (
+          <>
+            <dt>Building</dt>
+            <dd>{BUILDING_LABEL[buildingType(node)]}</dd>
+          </>
+        ) : (
+          <>
+            <dt>Biome</dt>
+            <dd>{BIOME_LABEL[biomeOf(node.language, node.ignored)]}</dd>
+            <dt>Files</dt>
+            <dd>{node.fileCount.toLocaleString()}</dd>
+          </>
+        )}
+        <dt>Size</dt>
+        <dd>
+          {fmtBytes(node.bytes)}
+          {node.lines != null && ` · ${node.lines.toLocaleString()} lines`}
+        </dd>
+        {node.language && (
+          <>
+            <dt>Language</dt>
+            <dd>{node.language}</dd>
+          </>
+        )}
+        {(status || mark) && (
+          <>
+            <dt>Status</dt>
+            <dd>{mark ? `${mark} (compared)` : STATUS_TEXT[status!] ?? status}</dd>
+          </>
+        )}
+        {hist?.lastCommit && (
+          <>
+            <dt>Last commit</dt>
+            <dd>
+              <span className="mono">{hist.lastCommit.sha.slice(0, 7)}</span> {hist.lastCommit.summary}
+              <br />
+              <small>
+                {hist.lastCommit.author} · {relTime(hist.lastCommit.date)}
+              </small>
+            </dd>
+          </>
+        )}
+        {hist && (
+          <>
+            <dt>Activity</dt>
+            <dd>
+              {hist.churn} commit{hist.churn === 1 ? "" : "s"} in the last {s.history?.sinceDays} days
+            </dd>
+          </>
+        )}
+        {hist && hist.topAuthors.length > 0 && (
+          <>
+            <dt>Villagers</dt>
+            <dd className="authors">
+              {hist.topAuthors.map((a) => (
+                <span key={a.name} className="author">
+                  <i style={{ background: authorColor(a.name) }} /> {a.name} <small>{Math.round(a.share * 100)}%</small>
+                </span>
+              ))}
+            </dd>
+          </>
+        )}
+      </dl>
+      <div className="actions">
+        {node.kind !== "dir" && (
+          <button className="btn primary" onClick={() => void s.openInEditor(node.path)}>
+            ✏️ Open in editor
+          </button>
+        )}
+        <button className="btn" onClick={() => void s.reveal(node.path)}>
+          📁 Reveal
+        </button>
+        <button className="btn" onClick={copy}>
+          📋 Copy path
+        </button>
+        <button className="btn" onClick={() => void s.flyTo(sel)}>
+          🛫 Fly here
+        </button>
+        {node.kind === "submodule" && (
+          <button className="btn" onClick={() => void s.openRepo(`${w.root}/${node.path}`, { push: true })}>
+            🌉 Cross the bridge
+          </button>
+        )}
+      </div>
+      {node.kind === "file" && (
+        <section className="history">
+          <h3>History</h3>
+          {details === "loading" && <p className="muted">Reading the town records…</p>}
+          {details === "error" && <p className="muted">No history (untracked?)</p>}
+          {details && typeof details === "object" && (
+            <>
+              {details.blameSummary.length > 0 && (
+                <div className="blame">
+                  {details.blameSummary.map((a) => (
+                    <div key={a.name} className="bar" title={`${a.name}: ${Math.round(a.share * 100)}% of lines`} style={{ flex: a.share, background: authorColor(a.name) }} />
+                  ))}
+                </div>
+              )}
+              <ul className="commits">
+                {details.lastCommits.map((c) => (
+                  <li key={c.sha}>
+                    <span className="mono">{c.sha.slice(0, 7)}</span> {c.summary}
+                    <small>
+                      {" "}
+                      — {c.author}, {fmtDate(c.date)}
+                    </small>
+                  </li>
+                ))}
+                {details.lastCommits.length === 0 && <li className="muted">No commits yet.</li>}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+    </aside>
+  );
+}

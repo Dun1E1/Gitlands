@@ -1,0 +1,157 @@
+{
+  "root": "C:/WorldTree/WorldTree/fixtures/sketch",
+  "head": {
+    "branch": "main",
+    "sha": "2ec8629a41a5bf9832c9582b161d819f2c2d436d"
+  },
+  "nodes": {
+    "4252b9f6f782bc02": {
+      "id": "4252b9f6f782bc02",
+      "path": "A/C/E",
+      "name": "E",
+      "kind": "dir",
+      "parent": "fa76c219a0b00f2e",
+      "children": [
+        "75412c50888eacc5",
+        "b1e7a138fbc6933e"
+      ],
+      "bytes": 74,
+      "fileCount": 2,
+      "language": "TypeScript"
+    },
+    "4252baf6f782bdb5": {
+      "id": "4252baf6f782bdb5",
+      "path": "A/C/D",
+      "name": "D",
+      "kind": "dir",
+      "parent": "fa76c219a0b00f2e",
+      "children": [
+        "c150740c0d444e38"
+      ],
+      "bytes": 57,
+      "fileCount": 1,
+      "language": "TypeScript"
+    },
+    "42900f31bf437af0": {
+      "id": "42900f31bf437af0",
+      "path": "A/C/D/F/f.ts",
+      "name": "f.ts",
+      "kind": "file",
+      "parent": "c150740c0d444e38",
+      "children": [],
+      "bytes": 57,
+      "lines": 3,
+      "fileCount": 1,
+      "language": "TypeScript",
+      "status": "modified"
+    },
+    "75412c50888eacc5": {
+      "id": "75412c50888eacc5",
+      "path": "A/C/E/e.ts",
+      "name": "e.ts",
+      "kind": "file",
+      "parent": "4252b9f6f782bc02",
+      "children": [],
+      "bytes": 45,
+      "lines": 2,
+      "fileCount": 1,
+      "language": "TypeScript",
+      "status": "clean"
+    },
+    "a4ed31d2bd52304a": {
+      "id": "a4ed31d2bd52304a",
+      "path": "A/B/notes.md",
+      "name": "notes.md",
+      "kind": "file",
+      "parent": "fa76c319a0b010e1",
+      "children": [],
+      "bytes": 39,
+      "lines": 5,
+      "fileCount": 1,
+      "language": "Markdown",
+      "status": "staged"
+    },
+    "af63fc4c860222ec": {
+      "id": "af63fc4c860222ec",
+      "path": "A",
+      "name": "A",
+      "kind": "dir",
+      "parent": "cbf29ce484222325",
+      "children": [
+        "fa76c319a0b010e1",
+        "fa76c219a0b00f2e"
+      ],
+      "bytes": 170,
+      "fileCount": 4,
+      "language": "TypeScript"
+    },
+    "b1e7a138fbc6933e": {
+      "id": "b1e7a138fbc6933e",
+      "path": "A/C/E/scratch.ts",
+      "name": "scratch.ts",
+      "kind": "file",
+      "parent": "4252b9f6f782bc02",
+      "children": [],
+      "bytes": 29,
+      "lines": 1,
+      "fileCount": 1,
+      "language": "TypeScript",
+      "status": "untracked"
+    },
+    "c150740c0d444e38": {
+      "id": "c150740c0d444e38",
+      "path": "A/C/D/F",
+      "name": "F",
+      "kind": "dir",
+      "parent": "4252baf6f782bdb5",
+      "children": [
+        "42900f31bf437af0"
+      ],
+      "bytes": 57,
+      "fileCount": 1,
+      "language": "TypeScript"
+    },
+    "cbf29ce484222325": {
+      "id": "cbf29ce484222325",
+      "path": "",
+      "name": "sketch",
+      "kind": "dir",
+      "parent": null,
+      "children": [
+        "af63fc4c860222ec"
+      ],
+      "bytes": 170,
+      "fileCount": 4,
+      "language": "TypeScript"
+    },
+    "fa76c219a0b00f2e": {
+      "id": "fa76c219a0b00f2e",
+      "path": "A/C",
+      "name": "C",
+      "kind": "dir",
+      "parent": "af63fc4c860222ec",
+      "children": [
+        "4252baf6f782bdb5",
+        "4252b9f6f782bc02"
+      ],
+      "bytes": 131,
+      "fileCount": 3,
+      "language": "TypeScript"
+    },
+    "fa76c319a0b010e1": {
+      "id": "fa76c319a0b010e1",
+      "path": "A/B",
+      "name": "B",
+      "kind": "dir",
+      "parent": "af63fc4c860222ec",
+      "children": [
+        "a4ed31d2bd52304a"
+      ],
+      "bytes": 39,
+      "fileCount": 1,
+      "language": "Markdown"
+    }
+  },
+  "rootId": "cbf29ce484222325",
+  "scannedAt": "2026-12-18T18:46:35Z"
+}

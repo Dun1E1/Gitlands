@@ -1,0 +1,264 @@
+//! Serde types shared with the web UI. This file is the single source of truth:
+//! TypeScript bindings in `src/bindings/` are generated from it by `cargo test`
+//! (ts-rs). Don't edit the generated files by hand.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use ts_rs::TS;
+
+/// Stable node id: FNV-1a 64 hash of the repo-relative path, as 16 hex chars.
+pub type NodeId = String;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum NodeKind {
+    Dir,
+    File,
+    Submodule,
+    Symlink,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum FileStatus {
+    Clean,
+    Modified,
+    Staged,
+    Untracked,
+    Conflicted,
+    Deleted,
+    Renamed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LastCommit {
+    pub sha: String,
+    pub author: String,
+    pub date: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AuthorShare {
+    pub name: String,
+    pub share: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MapNode {
+    pub id: NodeId,
+    /// Repo-relative, "/" separators. The root is "".
+    pub path: String,
+    pub name: String,
+    pub kind: NodeKind,
+    pub parent: Option<NodeId>,
+    /// Dirs only; sorted by name.
+    pub children: Vec<NodeId>,
+    #[ts(type = "number")]
+    pub bytes: u64,
+    /// Text files only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub lines: Option<u64>,
+    /// Dirs: recursive count of files. Files: 1.
+    pub file_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub status: Option<FileStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub last_commit: Option<LastCommit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub churn30d: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub top_authors: Option<Vec<AuthorShare>>,
+    /// Shown as "fog": excluded vendor/build dir kept only as a placeholder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ignored: Option<bool>,
+    /// Binary file (NUL byte in the first block).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub binary: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Head {
+    pub branch: Option<String>,
+    pub sha: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RepoSnapshot {
+    /// Absolute path of the working tree root ("/" separators).
+    pub root: String,
+    pub head: Head,
+    pub nodes: BTreeMap<NodeId, MapNode>,
+    pub root_id: NodeId,
+    pub scanned_at: String,
+    /// Set when this is a tree at a commit (time travel / compare), not the live working tree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub at_commit: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StatusEntry {
+    pub id: NodeId,
+    pub path: String,
+    pub status: FileStatus,
+    /// For renames: the original path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub from: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StatusReport {
+    pub head: Head,
+    pub entries: Vec<StatusEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HistoryOpts {
+    pub since_days: u32,
+    pub max_commits: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CommitInfo {
+    pub sha: String,
+    pub author: String,
+    pub email: String,
+    pub date: String,
+    pub summary: String,
+    /// Repo-relative paths touched by the commit (may be empty when not requested).
+    pub files: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NodeHistory {
+    pub churn: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub last_commit: Option<LastCommit>,
+    pub top_authors: Vec<AuthorShare>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AuthorInfo {
+    pub name: String,
+    pub email: String,
+    pub commits: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HistorySummary {
+    pub since_days: u32,
+    /// The window ends at the newest commit's date (so stale repos still show relative activity).
+    pub window_end: String,
+    pub nodes: BTreeMap<NodeId, NodeHistory>,
+    pub authors: Vec<AuthorInfo>,
+    pub recent_commits: Vec<CommitInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FileDetails {
+    pub path: String,
+    pub last_commits: Vec<CommitInfo>,
+    pub blame_summary: Vec<AuthorShare>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Worktree {
+    pub path: String,
+    pub head: String,
+    pub branch: Option<String>,
+    pub is_main: bool,
+    pub locked: bool,
+    pub prunable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Rename {
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, TS)]
+#[ts(export)]
+pub struct CompareResult {
+    pub base: String,
+    pub head: String,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    pub modified: Vec<String>,
+    pub renamed: Vec<Rename>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RefInfo {
+    pub name: String,
+    pub sha: String,
+    /// "branch" | "remote" | "tag"
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ScanOptions {
+    /// Directory names excluded from the map (vendor/build output).
+    pub excluded_dirs: Vec<String>,
+    /// Keep excluded dirs as small "fog" placeholders instead of hiding them.
+    pub show_excluded_as_fog: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", tag = "type")]
+#[ts(export)]
+pub enum RepoEvent {
+    /// Working-tree files changed (repo-relative paths).
+    FsChanged { root: String, paths: Vec<String> },
+    /// The index changed (stage/unstage).
+    StatusChanged { root: String },
+    /// HEAD or refs moved (commit, checkout).
+    HeadChanged { root: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LaunchArgs {
+    pub path: Option<String>,
+}

@@ -1,0 +1,139 @@
+/**
+ * End-to-end checks from SPEC §10 against the HTTP serve mode on a scratch copy of the sketch
+ * fixture (A/B/notes.md, A/C/E/e.ts, A/C/D/F/f.ts).
+ */
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { E2E_PORT, E2E_REPO } from "./env";
+
+type Label = { text: string; path: string; cls: string };
+
+async function openApp(page: Page) {
+  await page.goto(`/?api=http://127.0.0.1:${E2E_PORT}`);
+  await page.waitForFunction(() => {
+    const g = (window as any).__gitlands;
+    return g && g.store.getState().worlds.length > 0 && g.labels().length > 0;
+  });
+  // Dismiss the first-run card if it is still there.
+  const welcome = page.getByRole("dialog", { name: "Welcome" });
+  if (await welcome.isVisible().catch(() => false)) await welcome.getByRole("button").click();
+}
+
+const labels = (page: Page) => page.evaluate(() => (window as any).__gitlands.labels() as Label[]);
+const labelPaths = async (page: Page) => (await labels(page)).map((l) => l.path);
+const idOf = (page: Page, path: string) =>
+  page.evaluate((p) => {
+    const w = (window as any).__gitlands.store.getState().worlds[0];
+    return (Object.values(w.snapshot.nodes) as any[]).find((n) => n.path === p)?.id as string;
+  }, path);
+/** Camera at rest and no view/layout change for a few frames (labels stopped moving). */
+async function settled(page: Page) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            new Promise<boolean>((resolve) => {
+              const g = (window as any).__gitlands;
+              const v0 = g.viewState.version;
+              setTimeout(() => resolve(!g.rig.animating && g.viewState.version === v0), 250);
+            }),
+        ),
+      { timeout: 10_000, intervals: [0] },
+    )
+    .toBe(true);
+}
+
+/** Double-click a region's name on the map, like a user flying in. */
+async function dblclickRegion(page: Page, path: string) {
+  const label = page.locator(`.labels .label.region[data-path="${path}"]`).first();
+  await expect(label).toBeVisible();
+  await settled(page);
+  await label.dblclick();
+  await expect.poll(() => page.evaluate(() => (window as any).__gitlands.store.getState().selection?.id)).toBe(await idOf(page, path));
+  await settled(page);
+}
+
+test("zoom into A then C reveals D, E and F with labels", async ({ page }) => {
+  await openApp(page);
+  await expect.poll(() => labelPaths(page)).toContain("A");
+
+  await dblclickRegion(page, "A");
+  await expect.poll(() => labelPaths(page)).toContain("A/C");
+  await dblclickRegion(page, "A/C");
+
+  await expect.poll(() => labelPaths(page), { timeout: 5000 }).toEqual(expect.arrayContaining(["A/C/D", "A/C/E", "A/C/D/F"]));
+  const crumbs = await page.locator(".breadcrumb").innerText();
+  expect(crumbs).toContain("C");
+});
+
+test('fast travel to "F" lands the camera on it', async ({ page }) => {
+  await openApp(page);
+  await page.keyboard.press("Control+K");
+  const input = page.getByPlaceholder("Fast travel to a file or folder…");
+  await expect(input).toBeFocused();
+  await input.fill("F");
+  const result = page.getByTestId("search-result").filter({ has: page.locator(".path", { hasText: /^A\/C\/D\/F$/ }) });
+  await expect(result).toBeVisible();
+  await result.click();
+  const fId = await idOf(page, "A/C/D/F");
+  await expect.poll(() => page.evaluate(() => (window as any).__gitlands.store.getState().selection?.id)).toBe(fId);
+  await settled(page);
+
+  const landed = await page.evaluate((id) => {
+    const g = (window as any).__gitlands;
+    const st = g.store.getState();
+    const wl = g.layout().worlds.get(st.worlds[0].id);
+    const r = wl.regions.get(id);
+    const [ox, oz] = st.worlds[0].offset;
+    const dx = g.rig.x - (r.centroid[0] + ox);
+    const dz = g.rig.z - (r.centroid[1] + oz);
+    const radius = Math.sqrt(r.area / Math.PI);
+    return { off: Math.hypot(dx, dz) / radius, selected: st.selection?.id === id };
+  }, fId);
+  expect(landed.selected).toBe(true);
+  expect(landed.off).toBeLessThan(0.25);
+  await expect.poll(() => labelPaths(page)).toContain("A/C/D/F/f.ts");
+});
+
+test("editing a file shows scaffolding within 1 s", async ({ page }) => {
+  const file = join(E2E_REPO, "A", "C", "E", "e.ts");
+  const original = readFileSync(file);
+  try {
+    await openApp(page);
+    const eId = await idOf(page, "A/C/E/e.ts");
+    await page.evaluate(async () => {
+      const g = (window as any).__gitlands;
+      const st = g.store.getState();
+      const w = st.worlds[0];
+      const id = (Object.values(w.snapshot.nodes) as any[]).find((n) => n.path === "A/C/E").id;
+      await st.flyTo({ world: w.id, id }, { select: false });
+    });
+    await settled(page);
+    const visible = () => page.evaluate((id) => (window as any).__gitlands.viewState.views[0].buildings.some((b: any) => b.id === id), eId);
+    await expect.poll(visible).toBe(true);
+    const scaffolded = () => page.evaluate((id) => ((window as any).__gitlands.buildings.marked.scaffold ?? []).includes(id), eId);
+    expect(await scaffolded()).toBe(false);
+
+    const t0 = Date.now();
+    appendFileSync(file, "export const touched = true;\n");
+    await expect.poll(scaffolded, { timeout: 1000, intervals: [25] }).toBe(true);
+    test.info().annotations.push({ type: "latency", description: `${Date.now() - t0} ms` });
+  } finally {
+    writeFileSync(file, original);
+  }
+});
+
+test("Esc flies back out", async ({ page }) => {
+  await openApp(page);
+  const d0 = await page.evaluate(() => (window as any).__gitlands.rig.distance);
+  await dblclickRegion(page, "A");
+  await dblclickRegion(page, "A/C");
+  const d1 = await page.evaluate(() => (window as any).__gitlands.rig.distance);
+  expect(d1).toBeLessThan(d0);
+  await page.keyboard.press("Escape");
+  await settled(page);
+  const d2 = await page.evaluate(() => (window as any).__gitlands.rig.distance);
+  expect(d2).toBeGreaterThan(d1);
+});

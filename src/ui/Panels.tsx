@@ -1,0 +1,263 @@
+/** Changes list, recent commits feed + villagers, legend, settings. */
+import { useState } from "react";
+import { BIOME_LABEL, BUILDING_LABEL, BUILDING_TYPES, type Biome } from "../lib/classify";
+import { authorColor, PALETTES } from "../lib/palette";
+import type { FileStatus } from "../lib/types";
+import { useApp } from "../store";
+import { DEFAULT_EXCLUDED } from "../store/settings";
+import { relTime } from "./hooks";
+
+const STATUS_ICON: Record<string, string> = { modified: "🏗", staged: "🚩", untracked: "📐", deleted: "🪧", conflicted: "🎈", renamed: "↪" };
+
+function Panel({ title, children, testid }: { title: string; children: React.ReactNode; testid?: string }) {
+  const setPanel = useApp((s) => s.setPanel);
+  return (
+    <aside className="panel left" aria-label={title} data-testid={testid}>
+      <div className="panel-head">
+        <h2>{title}</h2>
+        <button className="close" onClick={() => setPanel("none")} aria-label="Close">
+          ×
+        </button>
+      </div>
+      {children}
+    </aside>
+  );
+}
+
+export function ChangesPanel() {
+  const statuses = useApp((s) => s.statuses);
+  const worlds = useApp((s) => s.worlds);
+  const live = useApp((s) => s.live);
+  const flyTo = useApp((s) => s.flyTo);
+  const main = worlds.find((w) => w.kind === "main");
+  const groups = new Map<FileStatus, Array<{ id: string; path: string }>>();
+  for (const [id, st] of statuses) {
+    const path = live?.nodes[id]?.path ?? main?.snapshot.nodes[id]?.path;
+    if (!path) continue;
+    if (!groups.has(st)) groups.set(st, []);
+    groups.get(st)!.push({ id, path });
+  }
+  const order: FileStatus[] = ["conflicted", "modified", "staged", "renamed", "untracked", "deleted"];
+  return (
+    <Panel title="Changes" testid="changes-panel">
+      {statuses.size === 0 && <p className="muted">All quiet in the village — no changes.</p>}
+      {order
+        .filter((k) => groups.has(k))
+        .map((k) => (
+          <section key={k}>
+            <h3>
+              {STATUS_ICON[k]} {k} <small>({groups.get(k)!.length})</small>
+            </h3>
+            <ul className="list">
+              {groups
+                .get(k)!
+                .sort((a, b) => (a.path < b.path ? -1 : 1))
+                .map((c) => (
+                  <li key={c.id}>
+                    <button className="link mono" onClick={() => void flyTo({ world: "main", id: c.id }, { pin: true })}>
+                      {c.path}
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        ))}
+    </Panel>
+  );
+}
+
+export function CommitsPanel() {
+  const history = useApp((s) => s.history);
+  const highlight = useApp((s) => s.highlight);
+  const highlightCommit = useApp((s) => s.highlightCommit);
+  const villagers = useApp((s) => s.settings.villagers);
+  const updateSettings = useApp((s) => s.updateSettings);
+  return (
+    <Panel title="Village records" testid="commits-panel">
+      {!history && <p className="muted">Reading history…</p>}
+      {history && (
+        <>
+          <section>
+            <h3>Villagers</h3>
+            <label className="check">
+              <input type="checkbox" checked={villagers} onChange={(e) => updateSettings({ villagers: e.target.checked })} /> Show villagers where they work most
+            </label>
+            <ul className="list authors">
+              {history.authors.slice(0, 12).map((a) => (
+                <li key={a.name}>
+                  <i className="dot" style={{ background: authorColor(a.name) }} /> {a.name} <small>{a.commits} commits</small>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h3>Recent commits</h3>
+            <p className="muted small">Click a commit to light up the paths between the files it touched.</p>
+            <ul className="list commits">
+              {history.recentCommits.map((c) => (
+                <li key={c.sha}>
+                  <button className={`link commit ${highlight?.sha === c.sha ? "on" : ""}`} onClick={() => void highlightCommit(highlight?.sha === c.sha ? null : c)}>
+                    <span className="mono">{c.sha.slice(0, 7)}</span> {c.summary}
+                    <small>
+                      {c.author} · {relTime(c.date)} · {c.files.length} files
+                    </small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+export function LegendPanel() {
+  const palette = useApp((s) => s.settings.palette);
+  const pal = PALETTES[palette];
+  return (
+    <Panel title="Legend" testid="legend">
+      <section>
+        <h3>Biomes = main language</h3>
+        <ul className="legend">
+          {(Object.keys(BIOME_LABEL) as Biome[]).map((b) => (
+            <li key={b}>
+              <i className="swatch" style={{ background: pal.biome[b] }} /> {BIOME_LABEL[b]}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h3>Buildings = file role</h3>
+        <ul className="legend">
+          {BUILDING_TYPES.map((t) => (
+            <li key={t}>{BUILDING_LABEL[t]}</li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h3>Git status (shape + icon + color)</h3>
+        <ul className="legend">
+          <li>🏗 Scaffolding &amp; crane — modified</li>
+          <li>🚩 Green flag on the roof — staged</li>
+          <li>📐 Translucent blueprint + sparkle — untracked</li>
+          <li>🪧 Dashed outline + “for sale” sign — deleted</li>
+          <li>🎈 Red warning balloon — conflicted</li>
+          <li>✎ n — changes inside a folder</li>
+          <li>🟢 Green ring, rising — added (compare)</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Weather &amp; villagers</h3>
+        <ul className="legend">
+          <li>☀️ Warm, sunny tint — lots of recent commits</li>
+          <li>🌿 Mossy, overgrown — stale code</li>
+          <li>🧑‍🌾 Villagers stand where their author works most</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Keys</h3>
+        <ul className="legend keys">
+          <li>
+            <kbd>Drag</kbd> pan · <kbd>Wheel</kbd> zoom · <kbd>Right-drag</kbd> rotate
+          </li>
+          <li>
+            <kbd>WASD</kbd>/<kbd>Arrows</kbd> pan · <kbd>+</kbd>/<kbd>-</kbd> zoom · <kbd>Q</kbd>/<kbd>E</kbd> rotate
+          </li>
+          <li>
+            <kbd>Double-click</kbd>/<kbd>Enter</kbd> fly in · <kbd>Esc</kbd>/<kbd>Backspace</kbd> fly out
+          </li>
+          <li>
+            <kbd>N</kbd>/<kbd>P</kbd> next/previous place · <kbd>Ctrl K</kbd> fast travel
+          </li>
+        </ul>
+      </section>
+    </Panel>
+  );
+}
+
+export function SettingsPanel() {
+  const s = useApp((x) => x.settings);
+  const update = useApp((x) => x.updateSettings);
+  const [excluded, setExcluded] = useState(s.excludedDirs.join(", "));
+  const row = (label: string, el: React.ReactNode) => (
+    <label className="row">
+      <span>{label}</span>
+      {el}
+    </label>
+  );
+  return (
+    <Panel title="Settings" testid="settings">
+      <section>
+        <h3>Look</h3>
+        {row(
+          "Palette",
+          <select value={s.palette} onChange={(e) => update({ palette: e.target.value as typeof s.palette })}>
+            <option value="cozy">Cozy pastel</option>
+            <option value="colorblind">Colorblind-safe</option>
+          </select>,
+        )}
+        {row(
+          "Layout",
+          <select value={s.algo} onChange={(e) => update({ algo: e.target.value as typeof s.algo })}>
+            <option value="voronoi">Organic (Voronoi)</option>
+            <option value="treemap">Blocks (treemap)</option>
+          </select>,
+        )}
+        {row("Flat 2D mode", <input type="checkbox" checked={s.flat} onChange={(e) => update({ flat: e.target.checked })} />)}
+        {row("Rolling horizon", <input type="checkbox" checked={s.curvature} onChange={(e) => update({ curvature: e.target.checked })} />)}
+        {row("Trees & rocks", <input type="checkbox" checked={s.decorations} onChange={(e) => update({ decorations: e.target.checked })} />)}
+        {row(
+          "Reduced motion",
+          <select value={s.reducedMotion} onChange={(e) => update({ reducedMotion: e.target.value as typeof s.reducedMotion })}>
+            <option value="auto">Follow system</option>
+            <option value="on">On</option>
+            <option value="off">Off</option>
+          </select>,
+        )}
+        {row("Sound (off by default)", <input type="checkbox" checked={s.sound} onChange={(e) => update({ sound: e.target.checked })} />)}
+      </section>
+      <section>
+        <h3>Map</h3>
+        {row("Show excluded dirs as fog", <input type="checkbox" checked={s.showFog} onChange={(e) => update({ showFog: e.target.checked })} />)}
+        <label className="row col">
+          <span>Excluded dirs</span>
+          <input
+            value={excluded}
+            onChange={(e) => setExcluded(e.target.value)}
+            onBlur={() =>
+              update({
+                excludedDirs: excluded
+                  .split(",")
+                  .map((x) => x.trim())
+                  .filter(Boolean),
+              })
+            }
+          />
+          <button
+            className="link small"
+            onClick={() => {
+              setExcluded(DEFAULT_EXCLUDED.join(", "));
+              update({ excludedDirs: DEFAULT_EXCLUDED });
+            }}
+          >
+            reset
+          </button>
+        </label>
+        {row("Activity window (days)", <input type="number" min={1} max={3650} value={s.heatDays} onChange={(e) => update({ heatDays: Math.max(1, Number(e.target.value) || 30) })} />)}
+      </section>
+      <section>
+        <h3>Editor</h3>
+        <label className="row col">
+          <span>Command (placeholders {"{file}"} {"{line}"}; empty = $VISUAL / $EDITOR / VS Code)</span>
+          <input placeholder="code -g {file}:{line}" value={s.editorCommand} onChange={(e) => update({ editorCommand: e.target.value })} />
+        </label>
+      </section>
+      <section>
+        <button className="link small" onClick={() => update({ onboarded: false })}>
+          Show the welcome tips again
+        </button>
+      </section>
+    </Panel>
+  );
+}

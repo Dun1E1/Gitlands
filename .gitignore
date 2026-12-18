@@ -1,0 +1,20 @@
+# deps / build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# generated fixture repos (scripts/make-fixtures.sh) — the JSON dumps are kept for tests
+fixtures/*/
+
+# test output
+test-results/
+playwright-report/
+blob-report/
+smoke.png
+
+# editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

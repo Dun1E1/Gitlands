@@ -1,0 +1,26 @@
+// Starts the Gitlands HTTP backend on a fresh copy of the `sketch` fixture, for Playwright.
+// The copy lives at <tmp>/gitlands-e2e/sketch so tests can edit files in it (see e2e/env.ts).
+import { spawn, spawnSync } from "node:child_process";
+import { cpSync, existsSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { E2E_PORT, E2E_REPO } from "../e2e/env.ts";
+import { findBash } from "./run-bash.mjs";
+
+const root = resolve(import.meta.dirname, "..");
+const fixture = join(root, "fixtures", "sketch");
+if (!existsSync(join(fixture, ".git"))) {
+  const r = spawnSync(findBash(), ["scripts/make-fixtures.sh", "sketch"], { cwd: root, stdio: "inherit" });
+  if (r.status !== 0) process.exit(r.status ?? 1);
+}
+rmSync(E2E_REPO, { recursive: true, force: true });
+cpSync(fixture, E2E_REPO, { recursive: true });
+
+const exe = join(root, "src-tauri", "target", "debug", process.platform === "win32" ? "gitlands.exe" : "gitlands");
+const args = ["--serve", E2E_REPO, "--port", String(E2E_PORT)];
+const child = existsSync(exe) && !process.env.GITLANDS_E2E_CARGO
+  ? spawn(exe, args, { stdio: "inherit" })
+  : spawn("cargo", ["run", "--manifest-path", "src-tauri/Cargo.toml", "--", ...args], { cwd: root, stdio: "inherit" });
+const stop = () => child.kill();
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);
+child.on("exit", (code) => process.exit(code ?? 0));

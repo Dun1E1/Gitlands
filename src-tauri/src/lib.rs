@@ -1,0 +1,56 @@
+//! Gitlands core: repo model (scan/status/history/worktrees/compare), file watching,
+//! cache, and the Tauri app shell.
+
+pub mod api;
+pub mod cache;
+pub mod cli;
+pub mod commands;
+pub mod config;
+pub mod repo;
+pub mod server;
+pub mod types;
+pub mod util;
+pub mod watch;
+
+use std::sync::Arc;
+use tauri::Emitter;
+
+/// Start the desktop app. `launch_path` is the repo to open on startup (from the CLI).
+pub fn run(launch_path: Option<String>) {
+    api::set_launch_path(launch_path);
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            api::set_event_sink(Arc::new(move |ev: types::RepoEvent| {
+                let name = match &ev {
+                    types::RepoEvent::FsChanged { .. } => "fs_changed",
+                    types::RepoEvent::StatusChanged { .. } => "status_changed",
+                    types::RepoEvent::HeadChanged { .. } => "head_changed",
+                };
+                let _ = handle.emit(name, &ev);
+            }));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::open_repo,
+            commands::resolve_root,
+            commands::get_status,
+            commands::get_history,
+            commands::get_timeline,
+            commands::get_file_details,
+            commands::list_worktrees,
+            commands::compare_refs,
+            commands::list_refs,
+            commands::snapshot_at,
+            commands::watch_repo,
+            commands::unwatch_repo,
+            commands::open_in_editor,
+            commands::reveal_in_file_manager,
+            commands::load_layout_cache,
+            commands::save_layout_cache,
+            commands::get_launch_args,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Gitlands");
+}

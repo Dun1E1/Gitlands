@@ -1,0 +1,72 @@
+import type { LayoutAlgo } from "../layout/types";
+import type { PaletteName } from "../lib/palette";
+
+export interface Settings {
+  palette: PaletteName;
+  algo: LayoutAlgo;
+  /** Flat 2D mode: top-down, no tilt, no decoration. */
+  flat: boolean;
+  curvature: boolean;
+  reducedMotion: "auto" | "on" | "off";
+  sound: boolean;
+  showFog: boolean;
+  excludedDirs: string[];
+  /** e.g. `code -g {file}:{line}`; empty = $VISUAL / $EDITOR / VS Code. */
+  editorCommand: string;
+  heatDays: number;
+  heat: boolean;
+  ownership: boolean;
+  villagers: boolean;
+  decorations: boolean;
+  onboarded: boolean;
+}
+
+export const DEFAULT_EXCLUDED = [".git", "node_modules", "vendor", "dist", "target", "build", ".next", ".venv", "venv", "__pycache__", ".gradle", ".idea", ".cache"];
+
+export const DEFAULT_SETTINGS: Settings = {
+  palette: "cozy",
+  algo: "voronoi",
+  flat: false,
+  curvature: true,
+  reducedMotion: "auto",
+  sound: false,
+  showFog: false,
+  excludedDirs: DEFAULT_EXCLUDED,
+  editorCommand: "",
+  heatDays: 30,
+  heat: false,
+  ownership: false,
+  villagers: true,
+  decorations: true,
+  onboarded: false,
+};
+
+const KEY = "gitlands.settings.v1";
+
+export function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    /* storage unavailable */
+  }
+  return { ...DEFAULT_SETTINGS };
+}
+
+export function saveSettings(s: Settings) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function prefersReducedMotion(s: Settings): boolean {
+  if (s.reducedMotion === "on") return true;
+  if (s.reducedMotion === "off") return false;
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}

@@ -1,0 +1,62 @@
+import { useEffect } from "react";
+import { layoutClient } from "./layout/client";
+import { useApp } from "./store";
+import { Minimap } from "./ui/Minimap";
+import { Onboarding, Toasts, Welcome } from "./ui/Overlays";
+import { ChangesPanel, CommitsPanel, LegendPanel, SettingsPanel } from "./ui/Panels";
+import { Search } from "./ui/Search";
+import { SidePanel } from "./ui/SidePanel";
+import { Timeline } from "./ui/Timeline";
+import { Tooltip } from "./ui/Tooltip";
+import { TopBar } from "./ui/TopBar";
+import { buildingStats } from "./world/Buildings";
+import { rig } from "./world/rig";
+import { Scene } from "./world/Scene";
+import { viewState } from "./world/viewState";
+
+// Debug / E2E hook (read-only views of the live state).
+declare global {
+  interface Window {
+    __gitlands?: unknown;
+  }
+}
+window.__gitlands = {
+  store: useApp,
+  rig,
+  viewState,
+  layout: () => layoutClient(),
+  buildings: buildingStats,
+  labels: () => [...document.querySelectorAll<HTMLElement>(".labels .label")].filter((e) => e.style.display !== "none").map((e) => ({ text: e.dataset.label, path: e.dataset.path, cls: e.className })),
+};
+
+export default function App() {
+  const init = useApp((s) => s.init);
+  const panel = useApp((s) => s.panel);
+  const hasRepo = useApp((s) => s.worlds.length > 0);
+  const flat = useApp((s) => s.settings.flat);
+
+  useEffect(() => {
+    void init();
+  }, [init]);
+
+  return (
+    <div className={`app ${flat ? "flat" : ""}`}>
+      <TopBar />
+      <main className="stage">
+        {hasRepo && <Scene />}
+        {hasRepo && <Minimap />}
+        {panel === "changes" && <ChangesPanel />}
+        {panel === "commits" && <CommitsPanel />}
+        {panel === "legend" && <LegendPanel />}
+        {panel === "settings" && <SettingsPanel />}
+        <SidePanel />
+        <Tooltip />
+        <Welcome />
+        <Onboarding />
+        <Toasts />
+      </main>
+      {hasRepo && <Timeline />}
+      <Search />
+    </div>
+  );
+}
