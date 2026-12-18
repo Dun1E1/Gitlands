@@ -91,5 +91,8 @@ It uses software WebGL (SwiftShader), so it doesn't need a GPU.
 
 ## Release
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`. It uses `tauri-action` to build
-installers for Windows, macOS (universal) and Linux into a draft GitHub release.
+Bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, then push a
+`v*` tag (for example `git tag v0.2.0 && git push origin v0.2.0`). `.github/workflows/release.yml` uses
+`tauri-action` to build installers for Windows, macOS (universal) and Linux into a draft GitHub release,
+then publishes it once all three platforms have uploaded. The builds aren't code-signed yet; the release
+notes tell users how to get past the first-launch warnings.

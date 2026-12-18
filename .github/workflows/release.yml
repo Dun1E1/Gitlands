@@ -45,6 +45,40 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Gitlands ${{ github.ref_name }}
-          releaseBody: See the assets below to download Gitlands for your platform.
+          releaseBody: |
+            Gitlands draws your Git repository as a cozy, zoomable world map.
+
+            ## Download
+
+            | Platform | File |
+            | --- | --- |
+            | Windows | `Gitlands_*_x64-setup.exe` (or the `.msi`) |
+            | macOS (Apple silicon and Intel) | `Gitlands_*_universal.dmg` |
+            | Linux | `.AppImage`, `.deb` or `.rpm` |
+
+            Gitlands needs `git` installed and on your PATH.
+
+            ## First launch
+
+            These builds aren't code-signed yet, so your OS will warn you the first time:
+
+            - **Windows:** SmartScreen says "Windows protected your PC". Click **More info**, then **Run anyway**.
+            - **macOS:** if it says the app "is damaged" or "can't be opened", move it to Applications and run
+              `xattr -cr /Applications/Gitlands.app` in Terminal, then open it again.
+            - **Linux (AppImage):** `chmod +x Gitlands_*.AppImage`, then run it.
           releaseDraft: true
           args: ${{ matrix.args }}
+
+  # The release stays a draft while the platforms build, so nobody sees a half-uploaded release.
+  # Publish it once every installer is attached.
+  publish:
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "${{ github.ref_name }}" --draft=false --latest
