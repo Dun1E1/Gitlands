@@ -17,7 +17,9 @@ fn repo_root() -> PathBuf {
 
 fn make_fixtures(out: &Path, which: &[&str]) {
     let script = repo_root().join("scripts/make-fixtures.sh");
-    let status = Command::new("bash")
+    // On Windows `pnpm test:rust` sets GITLANDS_BASH to Git Bash; a bare `bash` would be WSL's.
+    let bash = std::env::var_os("GITLANDS_BASH").unwrap_or_else(|| "bash".into());
+    let status = Command::new(bash)
         .arg(script)
         .arg("--out")
         .arg(out)

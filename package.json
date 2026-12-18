@@ -13,12 +13,12 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "bindings": "cargo test --manifest-path src-tauri/Cargo.toml --lib export_bindings",
+    "test:rust": "node scripts/cargo.mjs test --manifest-path src-tauri/Cargo.toml",
+    "bindings": "node scripts/cargo.mjs test --manifest-path src-tauri/Cargo.toml --lib export_bindings",
     "fixtures": "node scripts/run-bash.mjs scripts/make-fixtures.sh sketch medium",
     "fixtures:demo": "node scripts/run-bash.mjs scripts/make-fixtures.sh demo",
     "fixtures:json": "node scripts/dump-fixture-json.mjs",
-    "serve": "cargo run --manifest-path src-tauri/Cargo.toml -- --serve",
+    "serve": "node scripts/cargo.mjs run --manifest-path src-tauri/Cargo.toml -- --serve",
     "e2e": "playwright test"
   },
   "dependencies": {

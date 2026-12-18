@@ -38,7 +38,7 @@ pnpm tauri dev fixtures/medium   # …or on any repo path
 ```
 
 **Windows notes.**
-- `pnpm tauri ...` (via `scripts/tauri.mjs`) adds `~/.cargo/bin` to PATH, so a terminal opened
+- `pnpm tauri`, `pnpm test:rust`, `pnpm serve` and `pnpm bindings` add `~/.cargo/bin` to PATH, so a terminal opened
   before Rust was installed still works. With the GNU toolchain it also puts MSYS2's UCRT64 tools
   (`C:\msys64\ucrt64\bin`, override with `GITLANDS_MSYS_BIN`) ahead of Git's. Otherwise
   `windres` fails with "preprocessing failed".
