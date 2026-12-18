@@ -1,5 +1,5 @@
 /**
- * Scene extras: biome decorations, villagers (authors), commit highlight paths, the search
+ * Scene extras: biome decorations, commit highlight paths, the search
  * pin, and submodule islets with bridges.
  */
 import { useFrame } from "@react-three/fiber";
@@ -26,16 +26,15 @@ import {
 } from "three";
 import { LAYOUT, WORLD } from "../config";
 import { layoutClient } from "../layout/client";
-import { isDistrictId } from "../layout/weights";
 import { biomeOf, type Biome } from "../lib/classify";
 import { bbox, pointInPolygon } from "../lib/geometry";
-import { authorColor, PALETTES } from "../lib/palette";
+import { PALETTES } from "../lib/palette";
 import { rngFor } from "../lib/prng";
 import { useApp } from "../store";
 import { regionNode } from "./colors";
 import { isletsOf } from "./islets";
 import { topHeight } from "./lod";
-import { decoModel, pinModel, villagerModel, type DecoType } from "./models";
+import { decoModel, pinModel, type DecoType } from "./models";
 import { patchMaterial, toonGradient } from "./shaders";
 import { viewState } from "./viewState";
 
@@ -81,8 +80,6 @@ export function Extras() {
       deco.set(t, m);
       group.add(m);
     }
-    const villagers = instanced(villagerModel(), 512, 0.12);
-    group.add(villagers);
     const pin = new Mesh(pinModel(), patchMaterial(new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() })));
     pin.visible = false;
     group.add(pin);
@@ -104,8 +101,7 @@ export function Extras() {
     const bcols = new Float32Array(bridge.geometry.getAttribute("position").count * 3).fill(1);
     bridge.geometry.setAttribute("color", new BufferAttribute(bcols, 3));
     group.add(bridge);
-    group.add(villagers);
-    return { deco, villagers, pin, lines, rings, isle, bridge, key: "", hkey: "" };
+    return { deco, pin, lines, rings, isle, bridge, key: "", hkey: "" };
   }, [group]);
 
   useFrame((state) => {
@@ -114,11 +110,10 @@ export function Extras() {
     const t = state.clock.elapsedTime;
 
     // --- decorations + villagers + islets (rebuilt when the drawn set changes)
-    const key = [viewState.structure, st.settings.decorations, st.settings.flat, st.settings.villagers, st.settings.heat, st.history ? 1 : 0, st.worlds.length].join("|");
+    const key = [viewState.structure, st.settings.decorations, st.settings.flat, st.settings.heat, st.history ? 1 : 0, st.worlds.length].join("|");
     if (key !== parts.key) {
       parts.key = key;
       const counts = new Map<DecoType, number>();
-      let villagers = 0;
       const showDeco = st.settings.decorations && !st.settings.flat;
       let isles = 0;
       for (const v of viewState.views) {
@@ -159,21 +154,6 @@ export function Extras() {
               i++;
             }
           }
-          // Villagers stand in the regions their author owns most.
-          if (st.settings.villagers && w.kind === "main" && st.history && node && !isDistrictId(r.id) && rv.px > 70 && villagers < 512) {
-            const owner = st.history.nodes[node.id]?.topAuthors[0];
-            if (owner && owner.share >= 0.4) {
-              const rnd = rngFor("villager:" + r.id);
-              const ang = rnd() * Math.PI * 2;
-              const rr = Math.sqrt(r.area) * 0.12;
-              const sc = Math.max(0.8, Math.min(14, Math.sqrt(r.area) * 0.035));
-              _q.setFromAxisAngle(UP, rnd() * Math.PI * 2);
-              _m.compose(_p.set(r.centroid[0] + ox + Math.cos(ang) * rr, topHeight(r.depth), r.centroid[1] + oz + Math.sin(ang) * rr), _q, _s.set(sc, sc, sc));
-              parts.villagers.setMatrixAt(villagers, _m);
-              parts.villagers.setColorAt(villagers, _c.setStyle(authorColor(owner.name)));
-              villagers++;
-            }
-          }
         }
         for (const islet of isletsOf(w)) {
           if (isles >= 60) break;
@@ -196,9 +176,6 @@ export function Extras() {
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
-      parts.villagers.count = villagers;
-      parts.villagers.instanceMatrix.needsUpdate = true;
-      if (parts.villagers.instanceColor) parts.villagers.instanceColor.needsUpdate = true;
       for (const m of [parts.isle, parts.bridge]) {
         m.count = isles;
         m.instanceMatrix.needsUpdate = true;

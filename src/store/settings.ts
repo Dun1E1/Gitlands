@@ -17,6 +17,8 @@ export interface Settings {
   heat: boolean;
   ownership: boolean;
   villagers: boolean;
+  /** Cars driving on the roads. */
+  traffic: boolean;
   decorations: boolean;
   onboarded: boolean;
 }
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   heat: false,
   ownership: false,
   villagers: true,
+  traffic: true,
   decorations: true,
   onboarded: false,
 };

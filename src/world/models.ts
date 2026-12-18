@@ -286,3 +286,23 @@ export function pinModel(): BufferGeometry {
     part(new SphereGeometry(0.11, 8, 6), "#ffffff", [0, 1.15, 0.22]),
   ]);
 }
+
+/**
+ * Toy car facing +z, unit length (z), base at y = 0. The body is white so the instance color
+ * paints it; windows and wheels stay dark.
+ */
+export function carModel(): BufferGeometry {
+  const wheel = (x: number, z: number) => part(new CylinderGeometry(0.11, 0.11, 0.07, 10), "#3a3330", [x, 0.11, z], [0, 0, Math.PI / 2]);
+  return merge([
+    part(new BoxGeometry(0.46, 0.2, 1), "#ffffff", [0, 0.2, 0]),
+    part(new BoxGeometry(0.4, 0.16, 0.52), "#ffffff", [0, 0.37, -0.06]),
+    part(new BoxGeometry(0.41, 0.1, 0.42), "#5b6b78", [0, 0.38, -0.06]),
+    part(new BoxGeometry(0.34, 0.1, 0.02), "#5b6b78", [0, 0.37, 0.21]),
+    part(new BoxGeometry(0.1, 0.06, 0.02), "#fff4c8", [0.14, 0.22, 0.5]),
+    part(new BoxGeometry(0.1, 0.06, 0.02), "#fff4c8", [-0.14, 0.22, 0.5]),
+    wheel(0.24, 0.3),
+    wheel(-0.24, 0.3),
+    wheel(0.24, -0.32),
+    wheel(-0.24, -0.32),
+  ]);
+}

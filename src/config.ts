@@ -18,9 +18,9 @@ export const LAYOUT = {
   /** Fixed weight of "fog" (excluded vendor dirs shown as placeholders). */
   fogWeight: 6,
   /** Border gap between sibling regions, as a fraction of sqrt(parent area); clamped. */
-  borderGapRatio: 0.018,
+  borderGapRatio: 0.032,
   borderGapMin: 0.12,
-  borderGapMax: 7,
+  borderGapMax: 14,
   /** Coastline noise amplitude as a fraction of the border gap (must stay < 1 for containment). */
   coastNoise: 0.45,
   /** Vertices of each region's rendered outline (fixed so outlines can morph). */
@@ -104,6 +104,34 @@ export const CAMERA = {
   flyDurationMs: 750,
   wheelZoomFactor: 0.0012,
   keyPanSpeed: 0.9,
+} as const;
+
+/** Roads, cars and walking villagers (sizes are relative to the local road width). */
+export const LIFE = {
+  /** Road width as a share of the border gap between sibling regions (gap noise is ≤ 0.45). */
+  roadWidth: 0.5,
+  /** Roads are drawn inside open regions at this depth or deeper (depth 0 has rivers). */
+  minDepth: 1,
+  /** Snap tolerance for road junctions, as a share of the road width. */
+  snap: 0.05,
+  /** One car per this many road widths of street length (before the activity factor). */
+  carSpacing: 14,
+  maxCarsPerRegion: 24,
+  maxCars: 700,
+  /** Car length and speed, in road widths (speed per second). */
+  carLength: 0.85,
+  carSpeed: 1.8,
+  /** Lane offset from the centre line, in road widths. */
+  lane: 0.22,
+  /** Villagers on roads: sidewalk offset, size and walking speed in road widths. */
+  sidewalk: 0.44,
+  walkerSize: 0.34,
+  walkSpeed: 0.35,
+  /** Villagers wandering inside a region: speed in body sizes per second, pause range (s). */
+  wanderSpeed: 0.9,
+  pauseMin: 0.6,
+  pauseMax: 2.8,
+  maxVillagers: 512,
 } as const;
 
 export const ANIM = {

@@ -206,6 +206,7 @@ export function SettingsPanel() {
         )}
         {row("Flat 2D mode", <input type="checkbox" checked={s.flat} onChange={(e) => update({ flat: e.target.checked })} />)}
         {row("Rolling horizon", <input type="checkbox" checked={s.curvature} onChange={(e) => update({ curvature: e.target.checked })} />)}
+        {row("Traffic", <input type="checkbox" checked={s.traffic} onChange={(e) => update({ traffic: e.target.checked })} />)}
         {row("Trees & rocks", <input type="checkbox" checked={s.decorations} onChange={(e) => update({ decorations: e.target.checked })} />)}
         {row(
           "Reduced motion",

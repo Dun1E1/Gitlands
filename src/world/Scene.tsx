@@ -10,6 +10,7 @@ import { FrameDriver } from "./FrameDriver";
 import { Labels } from "./Labels";
 import { Sea } from "./Sea";
 import { Terrain } from "./Terrain";
+import { Traffic } from "./Traffic";
 
 export function Scene() {
   const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
@@ -36,6 +37,7 @@ export function Scene() {
         <Terrain />
         <Buildings />
         <Extras />
+        <Traffic />
         <Controls />
         <Labels container={overlay} />
       </Canvas>

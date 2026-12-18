@@ -13,6 +13,9 @@ export interface Palette {
   sea: string;
   seaDeep: string;
   river: string;
+  road: string;
+  roadLine: string;
+  cars: string[];
   beach: string;
   sky: string;
   outline: string;
@@ -59,6 +62,9 @@ const cozy: Palette = {
   sea: "#7ec8e3",
   seaDeep: "#4a9fc8",
   river: "#8fd0ea",
+  road: "#cbbfab",
+  roadLine: "#f6eedc",
+  cars: ["#e8584a", "#f0a83a", "#4a9ad8", "#6cc070", "#f4f0e8", "#a878d8", "#38b8b0", "#f08cae"],
   beach: "#f3e3b5",
   sky: "#dff1fb",
   outline: "#4a3b35",

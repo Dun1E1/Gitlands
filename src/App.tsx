@@ -10,6 +10,7 @@ import { Timeline } from "./ui/Timeline";
 import { Tooltip } from "./ui/Tooltip";
 import { TopBar } from "./ui/TopBar";
 import { buildingStats } from "./world/Buildings";
+import { trafficStats } from "./world/Traffic";
 import { rig } from "./world/rig";
 import { Scene } from "./world/Scene";
 import { viewState } from "./world/viewState";
@@ -26,6 +27,7 @@ window.__gitlands = {
   viewState,
   layout: () => layoutClient(),
   buildings: buildingStats,
+  traffic: trafficStats,
   labels: () => [...document.querySelectorAll<HTMLElement>(".labels .label")].filter((e) => e.style.display !== "none").map((e) => ({ text: e.dataset.label, path: e.dataset.path, cls: e.className })),
 };
 
