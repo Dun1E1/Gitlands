@@ -1,7 +1,7 @@
 {
   "name": "gitlands",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A desktop Git companion that shows your repository as a cozy, zoomable world map.",
   "type": "module",
   "scripts": {
