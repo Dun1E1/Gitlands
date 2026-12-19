@@ -36,11 +36,18 @@ function gitApi(): GitApi | undefined {
 
 let log: vscode.OutputChannel;
 let map: MapPanel | undefined;
+let sidebar: MapPanel | undefined;
 
 export function activate(context: vscode.ExtensionContext) {
   log = vscode.window.createOutputChannel("Gitlands");
   context.subscriptions.push(
     log,
+    vscode.window.registerWebviewViewProvider("gitlands.sidebar", {
+      async resolveWebviewView(view, _context, cancellation) {
+        view.webview.options = { enableScripts: true, localResourceRoots: [] };
+        await MapPanel.show(context, view, cancellation);
+      },
+    }, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.commands.registerCommand("gitlands.open", () => MapPanel.show(context)),
     vscode.commands.registerCommand("gitlands.showFile", async (uri?: vscode.Uri) => {
       const file = uri?.fsPath ?? vscode.window.activeTextEditor?.document.uri.fsPath;
@@ -49,13 +56,17 @@ export function activate(context: vscode.ExtensionContext) {
     }),
     vscode.window.onDidChangeActiveTextEditor((e) => {
       if (!e || e.document.uri.scheme !== "file") return;
-      if (vscode.workspace.getConfiguration("gitlands").get("followActiveEditor", true)) map?.focus(e.document.uri.fsPath);
+      if (vscode.workspace.getConfiguration("gitlands").get("followActiveEditor", true)) {
+        map?.focus(e.document.uri.fsPath);
+        sidebar?.focus(e.document.uri.fsPath);
+      }
     }),
   );
 }
 
 export function deactivate() {
   map?.dispose();
+  sidebar?.dispose();
 }
 
 /** The folder to map: the active file's workspace folder, else the first one. */
@@ -126,10 +137,16 @@ class MapPanel {
   private disposed = false;
 
   private constructor(
-    private readonly panel: vscode.WebviewPanel,
+    private readonly panel: vscode.WebviewPanel | vscode.WebviewView,
     private readonly proc: ChildProcess,
   ) {
     panel.onDidDispose(() => this.dispose());
+    if ("onDidChangeVisibility" in panel) {
+      panel.onDidChangeVisibility(() => {
+        const file = vscode.window.activeTextEditor?.document.uri;
+        if (file?.scheme === "file" && vscode.workspace.getConfiguration("gitlands").get("followActiveEditor", true)) this.focus(file.fsPath);
+      });
+    }
     panel.webview.onDidReceiveMessage((m: FromMap) => this.onMessage(m));
     const sessions = vscode.authentication.onDidChangeSessions((e) => {
       if (e.provider.id === "github" && this.ready) void this.sendGithub(false);
@@ -140,41 +157,64 @@ class MapPanel {
     });
   }
 
-  static async show(context: vscode.ExtensionContext): Promise<MapPanel | undefined> {
-    if (map) {
+  static async show(context: vscode.ExtensionContext, view?: vscode.WebviewView, cancellation?: vscode.CancellationToken): Promise<MapPanel | undefined> {
+    if (!view && map && "reveal" in map.panel) {
       map.panel.reveal(undefined, true);
       return map;
     }
     const folder = pickFolder();
     if (!folder) {
+      if (view) {
+        view.webview.html = "<p>Open a folder with a Git repository to see its map.</p>";
+        return;
+      }
       void vscode.window.showErrorMessage("Gitlands: open a folder with a Git repository first.");
       return;
     }
     const found = locate(context);
     if (typeof found === "string") {
+      if (view) view.webview.html = "<p>Gitlands is missing its server or web UI. Check the extension installation.</p>";
       void vscode.window.showErrorMessage(`Gitlands: ${found}`);
       return;
     }
     const token = randomBytes(24).toString("hex");
+    let starting: ChildProcess | undefined;
+    let closed = false;
+    const listener = view?.onDidDispose(() => { closed = true; });
     try {
       const { proc, port } = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Window, title: "Gitlands: starting…" },
         () => startServer(found.bin, found.web, folder, token),
       );
+      starting = proc;
       // In remote windows (SSH, WSL, Codespaces) this maps the server's port to the local machine.
       const base = (await vscode.env.asExternalUri(vscode.Uri.parse(`http://127.0.0.1:${port}`))).toString().replace(/\/$/, "");
-      const panel = vscode.window.createWebviewPanel("gitlands.map", "Gitlands", { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, {
+      if (closed || cancellation?.isCancellationRequested) return;
+      const panel = view ?? vscode.window.createWebviewPanel("gitlands.map", "Gitlands", { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, {
         enableScripts: true,
         retainContextWhenHidden: true,
       });
-      panel.iconPath = vscode.Uri.file(join(context.extensionPath, "icon.png"));
-      panel.webview.html = page(base, token);
-      map = new MapPanel(panel, proc);
-      return map;
+      if ("reveal" in panel) panel.iconPath = vscode.Uri.file(join(context.extensionPath, "icon.png"));
+      const instance = new MapPanel(panel, proc);
+      panel.webview.html = page(base, token, !!view);
+      if (view) sidebar = instance;
+      else map = instance;
+      starting = undefined;
+      return instance;
     } catch (e) {
+      if (closed || cancellation?.isCancellationRequested) return;
+      if (view) view.webview.html = "<p>Could not start the map. See the Gitlands output for details.</p>";
       log.show(true);
       void vscode.window.showErrorMessage(`Gitlands: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      listener?.dispose();
+      starting?.kill();
     }
+  }
+
+  private get editorColumn() {
+    if (!("reveal" in this.panel)) return vscode.ViewColumn.Active;
+    return this.panel.viewColumn === vscode.ViewColumn.One ? vscode.ViewColumn.Two : vscode.ViewColumn.One;
   }
 
   /** Fly the map to `file` (once the map is up; `force` even if following is off). */
@@ -187,7 +227,8 @@ class MapPanel {
   private async onMessage(m: FromMap) {
     if (m.type === "ready") {
       this.ready = true;
-      const file = this.pending ?? vscode.window.activeTextEditor?.document.uri.fsPath;
+      const follow = vscode.workspace.getConfiguration("gitlands").get("followActiveEditor", true);
+      const file = this.pending ?? (follow ? vscode.window.activeTextEditor?.document.uri.fsPath : undefined);
       this.pending = undefined;
       if (file) void this.panel.webview.postMessage({ type: "focus", file });
       await this.sendGithub(false);
@@ -200,7 +241,7 @@ class MapPanel {
       const uri = vscode.Uri.file(join(m.root, m.path));
       const line = m.line ? Math.max(0, m.line - 1) : 0;
       // Beside the map: in the editor group the map isn't in.
-      const column = this.panel.viewColumn === vscode.ViewColumn.One ? vscode.ViewColumn.Two : vscode.ViewColumn.One;
+      const column = this.editorColumn;
       await vscode.window.showTextDocument(uri, { viewColumn: column, selection: new vscode.Range(line, 0, line, 0), preview: true });
     } else if (m.type === "reveal") {
       await vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(join(m.root, m.path)));
@@ -227,7 +268,7 @@ class MapPanel {
   /** A file's changes in VS Code's diff editor, like clicking it in the Source Control view. */
   private async showDiff(m: Extract<FromMap, { type: "diff" }>) {
     const file = vscode.Uri.file(join(m.root, m.path));
-    const column = this.panel.viewColumn === vscode.ViewColumn.One ? vscode.ViewColumn.Two : vscode.ViewColumn.One;
+    const column = this.editorColumn;
     const options: vscode.TextDocumentShowOptions = { viewColumn: column, preview: true };
     const name = m.path.slice(m.path.lastIndexOf("/") + 1);
     const git = gitApi();
@@ -257,15 +298,16 @@ class MapPanel {
     if (this.disposed) return;
     this.disposed = true;
     if (map === this) map = undefined;
+    if (sidebar === this) sidebar = undefined;
     this.proc.kill();
-    this.panel.dispose();
+    if ("dispose" in this.panel) this.panel.dispose();
   }
 }
 
 /** The webview: a full-size iframe on the server's UI, relaying messages both ways. */
-function page(base: string, token: string): string {
+function page(base: string, token: string, sidebar: boolean): string {
   const nonce = randomBytes(16).toString("base64");
-  const src = `${base}/?api=${encodeURIComponent(base)}&host=vscode#token=${token}`;
+  const src = `${base}/?api=${encodeURIComponent(base)}&host=vscode${sidebar ? "&view=sidebar" : ""}#token=${token}`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>

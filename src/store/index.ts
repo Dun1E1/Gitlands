@@ -399,7 +399,6 @@ export const useApp = create<AppState>((set, get) => {
             if (m.token !== was) void get().loadPulls({ force: true });
           }
         });
-        postToHost({ type: "ready" });
       }
       void get().loadRemotes();
       try {
@@ -408,6 +407,8 @@ export const useApp = create<AppState>((set, get) => {
       } catch (e) {
         set({ error: String(e) });
       }
+      // The host replies with the active file. followFile needs the repository snapshot.
+      if (inEditorHost()) postToHost({ type: "ready" });
     },
 
     async openRepo(path, opts = {}) {

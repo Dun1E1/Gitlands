@@ -460,6 +460,16 @@ kbd {
 .panel.left {
   left: 12px;
 }
+.sidebar-map .panel.side {
+  top: auto;
+  bottom: 8px;
+  max-height: 42%;
+}
+.sidebar-map .topbar {
+  padding: 5px 8px;
+  min-height: 0;
+  flex-wrap: wrap;
+}
 .panel-head {
   display: flex;
   align-items: center;

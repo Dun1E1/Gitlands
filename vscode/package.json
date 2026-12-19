@@ -20,9 +20,20 @@
     "workspace"
   ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "gitlands", "title": "Gitlands", "icon": "map.svg" }
+      ]
+    },
+    "views": {
+      "gitlands": [
+        { "type": "webview", "id": "gitlands.sidebar", "name": "Map" }
+      ]
+    },
     "commands": [
       {
         "command": "gitlands.open",
+        "icon": "$(open-preview)",
         "title": "Open Map",
         "category": "Gitlands"
       },
@@ -33,6 +44,9 @@
       }
     ],
     "menus": {
+      "view/title": [
+        { "command": "gitlands.open", "when": "view == gitlands.sidebar", "group": "navigation" }
+      ],
       "editor/title/context": [
         {
           "command": "gitlands.showFile",

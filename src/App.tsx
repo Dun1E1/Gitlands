@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { inEditorHost } from "./lib/host";
 import { PullsPanel } from "./ui/Pulls";
 import { layoutClient } from "./layout/client";
 import { useApp } from "./store";
@@ -50,6 +51,8 @@ window.__gitlands = {
   labels: () => [...document.querySelectorAll<HTMLElement>(".labels .label")].filter((e) => e.style.display !== "none").map((e) => ({ text: e.dataset.label, path: e.dataset.path, cls: e.className })),
 };
 
+const sidebar = inEditorHost() && new URLSearchParams(window.location.search).get("view") === "sidebar";
+
 export default function App() {
   const init = useApp((s) => s.init);
   const panel = useApp((s) => s.panel);
@@ -67,13 +70,18 @@ export default function App() {
   }, [init]);
 
   return (
-    <div className={`app ${flat ? "flat" : ""}`}>
-      <TopBar />
+    <div className={`app ${flat ? "flat" : ""} ${sidebar ? "sidebar-map" : ""}`}>
+      {sidebar ? hasRepo && (
+        <header className="topbar">
+          <button className="btn" onClick={() => useApp.getState().flyHome()}>Home</button>
+          <button className="btn" onClick={() => useApp.getState().setSearchOpen(true)}>Search</button>
+        </header>
+      ) : <TopBar />}
       <div className="workspace">
-        {hasRepo && tree && <FileTree />}
+        {!sidebar && hasRepo && tree && <FileTree />}
         <main className="stage">
           {hasRepo && <Scene />}
-          {hasRepo && <Minimap />}
+          {!sidebar && hasRepo && <Minimap />}
           {panel === "changes" && <ChangesPanel />}
           {panel === "commits" && <CommitsPanel />}
           {panel === "legend" && <LegendPanel />}
@@ -85,11 +93,11 @@ export default function App() {
           {hasRepo && <TourGuide />}
           <Tooltip />
           <Welcome />
-          <Onboarding />
+          {!sidebar && <Onboarding />}
           <Toasts />
         </main>
       </div>
-      {hasRepo && <Timeline />}
+      {!sidebar && hasRepo && <Timeline />}
       <Search />
       <RemoteDialog />
       <FileViewer />

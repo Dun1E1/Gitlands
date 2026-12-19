@@ -11,6 +11,20 @@ import { E2E_GITHUB_PORT, E2E_PORT, E2E_REPO } from "./env";
 
 type Label = { text: string; path: string; cls: string };
 
+test("VS Code sidebar fits a narrow map and supports search", async ({ page, baseURL }) => {
+  const url = `${baseURL}/?api=http://127.0.0.1:${E2E_PORT}&host=vscode&view=sidebar`;
+  await page.setContent(`<iframe width="300" height="650" src="${url}"></iframe>`);
+  const map = page.frameLocator("iframe");
+  await expect(map.locator(".stage canvas").first()).toBeVisible({ timeout: 20000 });
+  await expect(map.locator(".sidebar-map")).toHaveJSProperty("scrollWidth", 300);
+  await expect(map.locator(".timeline, .minimap")).toHaveCount(0);
+  await map.getByRole("button", { name: "Search" }).click();
+  await map.locator(".search input").fill("notes.md");
+  await map.locator(".search input").press("Enter");
+  await expect(map.getByTestId("side-panel")).toContainText("notes.md");
+  await map.getByRole("button", { name: "Home", exact: true }).click();
+});
+
 async function openApp(page: Page) {
   await page.goto(`/?api=http://127.0.0.1:${E2E_PORT}`);
   await page.waitForFunction(() => {
