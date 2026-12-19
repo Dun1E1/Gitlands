@@ -109,24 +109,39 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: gh release edit "${{ github.ref_name }}" --draft=false --latest
 
-  # Publishes the extension once the release is out, to the VS Code Marketplace (secret VSCE_PAT)
-  # and Open VSX for Cursor, Windsurf and VSCodium (secret OVSX_PAT). Each is skipped until its
-  # token is set.
+  # Publishes the extension once the release is out, to the VS Code Marketplace and to Open VSX
+  # (for Cursor, Windsurf and VSCodium; secret OVSX_PAT, skipped until set).
+  #
+  # The Marketplace no longer takes personal access tokens. The job signs in to Microsoft Entra as
+  # the "Gitlands Marketplace publisher" app (repo variables AZURE_CLIENT_ID and AZURE_TENANT_ID)
+  # through GitHub's OIDC token, which that app trusts for the `marketplace` environment of this
+  # repo only. No secret is stored. The app is a member of the YuvalDunye publisher.
   extension:
     needs: publish
     runs-on: ubuntu-latest
+    environment: marketplace
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Publish the VS Code extension
+      - name: Download the extension packages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: gh release download "${{ github.ref_name }}" --pattern "gitlands-vscode-*.vsix"
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Publish to the VS Code Marketplace
+        run: npx --yes @vscode/vsce@4 publish --azure-credential --skip-duplicate --packagePath gitlands-vscode-*.vsix
+      - name: Publish to Open VSX
+        env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
-          set -euo pipefail
-          gh release download "${{ github.ref_name }}" --pattern "gitlands-vscode-*.vsix"
-          if [ -n "$VSCE_PAT" ]; then npx --yes @vscode/vsce publish --packagePath gitlands-vscode-*.vsix --pat "$VSCE_PAT"; else echo "VSCE_PAT not set: skipping the VS Code Marketplace"; fi
-          if [ -n "$OVSX_PAT" ]; then for f in gitlands-vscode-*.vsix; do npx --yes ovsx publish "$f" --pat "$OVSX_PAT"; done; else echo "OVSX_PAT not set: skipping Open VSX"; fi
+          if [ -z "$OVSX_PAT" ]; then echo "OVSX_PAT not set: skipping Open VSX"; exit 0; fi
+          for f in gitlands-vscode-*.vsix; do npx --yes ovsx publish "$f" --pat "$OVSX_PAT" --skip-duplicate; done
