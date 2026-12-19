@@ -117,6 +117,26 @@ pub async fn remove_remote(path: String) -> R<()> {
 }
 
 #[tauri::command]
+pub async fn stage_paths(root: String, paths: Vec<String>) -> R<()> {
+    blocking(move || api::stage_paths(&root, &paths)).await
+}
+
+#[tauri::command]
+pub async fn unstage_paths(root: String, paths: Vec<String>) -> R<()> {
+    blocking(move || api::unstage_paths(&root, &paths)).await
+}
+
+#[tauri::command]
+pub async fn get_diff(root: String, path: String, staged: bool) -> R<FileDiff> {
+    blocking(move || api::get_diff(&root, &path, staged)).await
+}
+
+#[tauri::command]
+pub async fn read_file(root: String, path: String, rev: Option<String>) -> R<FileContent> {
+    blocking(move || api::read_file(&root, &path, rev)).await
+}
+
+#[tauri::command]
 pub async fn read_tour_file(root: String) -> R<Option<String>> {
     blocking(move || api::read_tour_file(&root)).await
 }

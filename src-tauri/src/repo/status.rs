@@ -42,9 +42,13 @@ pub fn parse_porcelain_v2(out: &str) -> StatusReport {
     let mut entries = vec![];
     let mut records = out.split('\0').filter(|r| !r.is_empty());
     while let Some(rec) = records.next() {
-        let push = |entries: &mut Vec<StatusEntry>, path: &str, status: FileStatus, from: Option<String>| {
+        // XY: index and working-tree change codes ('.' = unchanged).
+        let push = |entries: &mut Vec<StatusEntry>, path: &str, status: FileStatus, from: Option<String>, xy: &str| {
             if status != FileStatus::Clean {
-                entries.push(StatusEntry { id: node_id(path), path: path.to_string(), status, from });
+                let mut c = xy.chars();
+                let staged = c.next().is_some_and(|x| x != '.');
+                let unstaged = c.next().is_some_and(|y| y != '.');
+                entries.push(StatusEntry { id: node_id(path), path: path.to_string(), status, from, staged, unstaged });
             }
         };
         if let Some(h) = rec.strip_prefix("# ") {
@@ -59,27 +63,28 @@ pub fn parse_porcelain_v2(out: &str) -> StatusReport {
             Some(b'1') => {
                 let parts: Vec<&str> = rec.splitn(9, ' ').collect();
                 if parts.len() == 9 {
-                    push(&mut entries, parts[8], classify(parts[1]), None);
+                    push(&mut entries, parts[8], classify(parts[1]), None, parts[1]);
                 }
             }
             Some(b'2') => {
                 let parts: Vec<&str> = rec.splitn(10, ' ').collect();
                 let orig = records.next().map(str::to_string);
                 if parts.len() == 10 {
-                    push(&mut entries, parts[9], classify(parts[1]), orig);
+                    push(&mut entries, parts[9], classify(parts[1]), orig, parts[1]);
                 }
             }
             Some(b'u') => {
                 let parts: Vec<&str> = rec.splitn(11, ' ').collect();
                 if parts.len() == 11 {
-                    push(&mut entries, parts[10], FileStatus::Conflicted, None);
+                    // Unmerged: nothing cleanly staged; staging marks it resolved.
+                    push(&mut entries, parts[10], FileStatus::Conflicted, None, ".U");
                 }
             }
             Some(b'?') => {
                 let path = &rec[2..];
                 // Untracked dirs are listed as "dir/" only without -uall; keep files only.
                 if !path.ends_with('/') {
-                    push(&mut entries, path, FileStatus::Untracked, None);
+                    push(&mut entries, path, FileStatus::Untracked, None, ".?");
                 }
             }
             _ => {}
@@ -152,5 +157,7 @@ u UU N... 100644 100644 100644 100644 1 2 3 c.ts\0\
             ]
         );
         assert_eq!(r.entries[1].from.as_deref(), Some("old.ts"));
+        let flags: Vec<(bool, bool)> = r.entries.iter().map(|e| (e.staged, e.unstaged)).collect();
+        assert_eq!(flags, vec![(false, true), (true, false), (false, true), (false, true), (true, false)]);
     }
 }

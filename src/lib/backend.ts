@@ -7,7 +7,9 @@ import type {
   CommitInfo,
   CompareResult,
   DepGraph,
+  FileContent,
   FileDetails,
+  FileDiff,
   HistoryOpts,
   HistorySummary,
   LaunchArgs,
@@ -48,6 +50,11 @@ export interface Backend {
   getDependencies(root: string, options?: ScanOptions): Promise<DepGraph>;
   /** The text of the repo's `.gitlands.yml` (hand-written tours), or null. */
   readTourFile(root: string): Promise<string | null>;
+  stagePaths(root: string, paths: string[]): Promise<void>;
+  unstagePaths(root: string, paths: string[]): Promise<void>;
+  getDiff(root: string, path: string, staged: boolean): Promise<FileDiff>;
+  /** A file's text from the working tree, or at commit `rev`. */
+  readFile(root: string, path: string, rev?: string): Promise<FileContent>;
   /** Pick a folder (desktop only; HTTP mode returns null). */
   pickFolder(): Promise<string | null>;
   onEvent(cb: (e: RepoEvent) => void): () => void;
@@ -82,6 +89,10 @@ function makeBackend(kind: Backend["kind"], call: Call, onEvent: Backend["onEven
     removeRemote: (path) => c("remove_remote", { path }),
     getDependencies: (root, options) => c("get_dependencies", { root, options }),
     readTourFile: (root) => c("read_tour_file", { root }),
+    stagePaths: (root, paths) => c("stage_paths", { root, paths }),
+    unstagePaths: (root, paths) => c("unstage_paths", { root, paths }),
+    getDiff: (root, path, staged) => c("get_diff", { root, path, staged }),
+    readFile: (root, path, rev) => c("read_file", { root, path, rev }),
     pickFolder,
     onEvent,
   };

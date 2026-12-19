@@ -15,6 +15,7 @@ import { buildingStats } from "./world/Buildings";
 import { routeStats } from "./world/routes";
 import { tourView } from "./world/TourBus";
 import { ToursMenu, TourGuide } from "./ui/Tour";
+import { FileViewer } from "./ui/FileViewer";
 import { trafficStats } from "./world/Traffic";
 import { rig } from "./world/rig";
 import { Scene } from "./world/Scene";
@@ -73,6 +74,7 @@ export default function App() {
       {hasRepo && <Timeline />}
       <Search />
       <RemoteDialog />
+      <FileViewer />
     </div>
   );
 }

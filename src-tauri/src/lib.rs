@@ -58,6 +58,10 @@ pub fn run(launch_path: Option<String>) {
             commands::remove_remote,
             commands::get_dependencies,
             commands::read_tour_file,
+            commands::stage_paths,
+            commands::unstage_paths,
+            commands::get_diff,
+            commands::read_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Gitlands");

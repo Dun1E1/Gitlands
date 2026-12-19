@@ -1171,3 +1171,256 @@ kbd {
   gap: 6px;
   margin-top: 10px;
 }
+
+/* Read-only file viewer */
+.modal-backdrop.viewer-backdrop {
+  padding: 4vh 3vw;
+  align-items: stretch;
+}
+.viewer {
+  display: flex;
+  flex-direction: column;
+  width: min(1200px, 100%);
+  max-height: 100%;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: pop 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.viewer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px 8px;
+}
+.viewer-title {
+  min-width: 0;
+}
+.viewer-title h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.viewer-title .path {
+  color: var(--ink-soft);
+  font-size: 12px;
+  word-break: break-all;
+}
+.viewer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.viewer-meta .badge {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 8px;
+  background: #f4ecdf;
+}
+.viewer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.viewer-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 14px;
+  border-bottom: 1px solid #d0d7de;
+}
+.viewer-tabs > button,
+.viewer-tabs .seg button {
+  border: 0;
+  background: none;
+  padding: 8px 12px;
+  cursor: pointer;
+  color: var(--ink-soft);
+  font: inherit;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.viewer-tabs > button.on {
+  color: inherit;
+  font-weight: 700;
+  border-bottom-color: var(--accent);
+}
+.viewer-tabs .seg {
+  display: inline-flex;
+  margin-left: 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.viewer-tabs .seg button {
+  padding: 2px 10px;
+  border: 0;
+  margin: 0;
+}
+.viewer-tabs .seg button.on {
+  background: #fff1c9;
+  color: inherit;
+}
+.diff-stats {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.diff-stats .plus {
+  color: #1a7f37;
+}
+.diff-stats .minus {
+  color: #cf222e;
+}
+.viewer-body {
+  overflow: auto;
+  flex: 1;
+  min-height: 120px;
+  background: #ffffff;
+}
+.viewer-note {
+  padding: 18px;
+  color: var(--ink-soft);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* GitHub-like code listing */
+.code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 20px;
+  color: #1f2328;
+  min-width: max-content;
+  padding: 6px 0;
+}
+.code-line {
+  display: flex;
+}
+.code-line .ln {
+  flex: 0 0 auto;
+  min-width: 56px;
+  padding: 0 12px 0 8px;
+  text-align: right;
+  color: #8c959f;
+  user-select: none;
+  cursor: pointer;
+  position: sticky;
+  left: 0;
+  background: inherit;
+}
+.code:not(.diff) .code-line .ln {
+  background: #ffffff;
+}
+.code-line .ln:hover {
+  color: #1f2328;
+}
+.code-line .src {
+  white-space: pre;
+  padding: 0 16px 0 6px;
+  tab-size: 4;
+}
+.code-line.sel,
+.code-line.sel .ln {
+  background: #fff8c5;
+}
+.code.diff .code-line .ln {
+  min-width: 48px;
+  cursor: default;
+}
+.code-line .sign {
+  font-style: normal;
+  display: inline-block;
+  width: 1.2em;
+  color: #8c959f;
+  user-select: none;
+}
+.code-line.add {
+  background: #e6ffec;
+}
+.code-line.add .ln {
+  background: #ccffd8;
+}
+.code-line.del {
+  background: #ffebe9;
+}
+.code-line.del .ln {
+  background: #ffd7d5;
+}
+.code-line.hunk,
+.code-line.hunk .ln {
+  background: #ddf4ff;
+  color: #57606a;
+}
+.code-line.note .src {
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-style: italic;
+}
+
+/* Changes panel rows and Git actions */
+.changes-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.changes-head .btn {
+  margin-left: auto;
+  text-transform: none;
+}
+.btn.small {
+  padding: 2px 10px;
+  font-size: 12px;
+}
+.change-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.change-row .st {
+  flex: 0 0 auto;
+  width: 1.4em;
+  text-align: center;
+}
+.change-row .link {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.change-row .link small {
+  color: var(--ink-soft);
+}
+.row-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0.55;
+}
+.change-row:hover .row-actions,
+.change-row:focus-within .row-actions {
+  opacity: 1;
+}
+.icon-btn {
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 8px;
+  width: 26px;
+  height: 24px;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+  color: inherit;
+}
+.icon-btn:hover {
+  border-color: var(--accent);
+  background: #fff8ea;
+}

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { BIOME_LABEL, BUILDING_LABEL, BUILDING_TYPES, type Biome } from "../lib/classify";
 import { authorColor, PALETTES } from "../lib/palette";
-import type { FileStatus } from "../lib/types";
+import type { StatusEntry } from "../lib/types";
 import { useApp } from "../store";
 import { DEFAULT_EXCLUDED } from "../store/settings";
 import { ROUTE_COLORS } from "../world/routes";
@@ -26,43 +26,71 @@ function Panel({ title, children, testid }: { title: string; children: React.Rea
 }
 
 export function ChangesPanel() {
-  const statuses = useApp((s) => s.statuses);
-  const worlds = useApp((s) => s.worlds);
-  const live = useApp((s) => s.live);
+  const changes = useApp((s) => s.changes);
   const flyTo = useApp((s) => s.flyTo);
-  const main = worlds.find((w) => w.kind === "main");
-  const groups = new Map<FileStatus, Array<{ id: string; path: string }>>();
-  for (const [id, st] of statuses) {
-    const path = live?.nodes[id]?.path ?? main?.snapshot.nodes[id]?.path;
-    if (!path) continue;
-    if (!groups.has(st)) groups.set(st, []);
-    groups.get(st)!.push({ id, path });
-  }
-  const order: FileStatus[] = ["conflicted", "modified", "staged", "renamed", "untracked", "deleted"];
+  const stage = useApp((s) => s.stagePaths);
+  const unstage = useApp((s) => s.unstagePaths);
+  const openViewer = useApp((s) => s.openViewer);
+  const live = useApp((s) => s.timeIndex === null && !s.compare);
+  // A partly staged file is in both lists, like `git status`.
+  const staged = changes.filter((c) => c.staged);
+  const unstaged = changes.filter((c) => c.unstaged);
+  const row = (c: StatusEntry, isStaged: boolean) => (
+    <li key={c.path} className="change-row" data-testid={`change-${isStaged ? "staged" : "unstaged"}`}>
+      <span className="st" title={c.status}>
+        {STATUS_ICON[c.status] ?? "•"}
+      </span>
+      <button className="link mono" onClick={() => void flyTo({ world: "main", id: c.id }, { pin: true })} title={`${c.path} (${c.status}) — fly there`}>
+        {c.path.slice(c.path.lastIndexOf("/") + 1)}
+        <small> {c.path.includes("/") ? c.path.slice(0, c.path.lastIndexOf("/")) : ""}</small>
+      </button>
+      <span className="row-actions">
+        <button className="icon-btn" onClick={() => openViewer(c.path, { tab: "diff", staged: isStaged })} title="View changes" aria-label={`View changes to ${c.path}`}>
+          ±
+        </button>
+        {live &&
+          (isStaged ? (
+            <button className="icon-btn" onClick={() => void unstage([c.path])} title="Unstage (your edits are kept)" aria-label={`Unstage ${c.path}`}>
+              －
+            </button>
+          ) : (
+            <button className="icon-btn" onClick={() => void stage([c.path])} title={c.status === "conflicted" ? "Mark resolved (stage)" : "Stage"} aria-label={`Stage ${c.path}`}>
+              ＋
+            </button>
+          ))}
+      </span>
+    </li>
+  );
   return (
     <Panel title="Changes" testid="changes-panel">
-      {statuses.size === 0 && <p className="muted">All quiet in the village — no changes.</p>}
-      {order
-        .filter((k) => groups.has(k))
-        .map((k) => (
-          <section key={k}>
-            <h3>
-              {STATUS_ICON[k]} {k} <small>({groups.get(k)!.length})</small>
-            </h3>
-            <ul className="list">
-              {groups
-                .get(k)!
-                .sort((a, b) => (a.path < b.path ? -1 : 1))
-                .map((c) => (
-                  <li key={c.id}>
-                    <button className="link mono" onClick={() => void flyTo({ world: "main", id: c.id }, { pin: true })}>
-                      {c.path}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </section>
-        ))}
+      {changes.length === 0 && <p className="muted">All quiet in the village — no changes.</p>}
+      {staged.length > 0 && (
+        <section>
+          <h3 className="changes-head">
+            🚩 Staged <small>({staged.length})</small>
+            {live && (
+              <button className="btn small" onClick={() => void unstage(staged.map((c) => c.path))}>
+                Unstage all
+              </button>
+            )}
+          </h3>
+          <ul className="list">{staged.map((c) => row(c, true))}</ul>
+        </section>
+      )}
+      {unstaged.length > 0 && (
+        <section>
+          <h3 className="changes-head">
+            🏗 Changes <small>({unstaged.length})</small>
+            {live && (
+              <button className="btn small" onClick={() => void stage(unstaged.map((c) => c.path))}>
+                Stage all
+              </button>
+            )}
+          </h3>
+          <ul className="list">{unstaged.map((c) => row(c, false))}</ul>
+        </section>
+      )}
+      {changes.length > 0 && <p className="muted small">Staging only prepares a commit: commit from your usual Git tool.</p>}
     </Panel>
   );
 }

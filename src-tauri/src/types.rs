@@ -126,6 +126,12 @@ pub struct StatusEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub from: Option<String>,
+    /// Has changes in the index (something to unstage).
+    #[serde(default)]
+    pub staged: bool,
+    /// Has changes in the working tree not yet staged (something to stage), untracked included.
+    #[serde(default)]
+    pub unstaged: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -303,4 +309,33 @@ pub struct DepGraph {
     /// Import statements found, and how many of them point at files in the repo.
     pub imports: u32,
     pub resolved: u32,
+}
+
+/// A file's text for the read-only viewer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FileContent {
+    pub path: String,
+    /// The commit it was read at; None = the working tree.
+    pub rev: Option<String>,
+    /// None for binary files.
+    pub text: Option<String>,
+    pub binary: bool,
+    /// Size in bytes (of the whole file, even when `truncated`).
+    #[ts(type = "number")]
+    pub size: u64,
+    /// Only the start of a very large file is included.
+    pub truncated: bool,
+}
+
+/// One file's changes as a unified diff (`git diff` output).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FileDiff {
+    pub path: String,
+    /// Staged changes (index vs HEAD) rather than unstaged ones (working tree vs index).
+    pub staged: bool,
+    pub text: String,
+    pub binary: bool,
+    pub truncated: bool,
 }

@@ -5,4 +5,12 @@ export type StatusEntry = { id: string, path: string, status: FileStatus,
 /**
  * For renames: the original path.
  */
-from?: string, };
+from?: string, 
+/**
+ * Has changes in the index (something to unstage).
+ */
+staged: boolean, 
+/**
+ * Has changes in the working tree not yet staged (something to stage), untracked included.
+ */
+unstaged: boolean, };

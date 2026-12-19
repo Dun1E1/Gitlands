@@ -21,6 +21,7 @@ import type {
   RepoEvent,
   RepoSnapshot,
   ScanOptions,
+  StatusEntry,
   Worktree,
 } from "../lib/types";
 import { frameRadius, rig } from "../world/rig";
@@ -59,6 +60,8 @@ export interface AppState {
   worlds: WorldInfo[];
   statuses: Map<string, FileStatus>;
   statusVersion: number;
+  /** Changed files with what's staged and what isn't (from the last status refresh). */
+  changes: StatusEntry[];
   history: HistorySummary | null;
   timeline: CommitInfo[];
   /** Index into `timeline` while time travelling; null = live working tree. */
@@ -90,6 +93,8 @@ export interface AppState {
   toursOpen: boolean;
   /** The tour being taken and its current stop. */
   tour: { tour: Tour; index: number } | null;
+  /** The read-only file viewer: which file, and code or diff. */
+  viewer: { path: string; tab: "code" | "diff"; staged: boolean } | null;
 
   init(): Promise<void>;
   openRepo(path: string, opts?: { push?: boolean }): Promise<void>;
@@ -108,6 +113,12 @@ export interface AppState {
   /** Go to stop `index` of the current tour (the bus drives there). */
   tourGo(index: number): void;
   endTour(): void;
+  /** Stage files or folders (`git add -A`), then refresh the map. */
+  stagePaths(paths: string[]): Promise<void>;
+  /** Unstage files or folders, keeping the edits. */
+  unstagePaths(paths: string[]): Promise<void>;
+  openViewer(path: string, opts?: { tab?: "code" | "diff"; staged?: boolean }): void;
+  closeViewer(): void;
   back(): Promise<void>;
   rescan(): Promise<void>;
   refreshStatus(): Promise<void>;
@@ -238,6 +249,7 @@ export const useApp = create<AppState>((set, get) => {
     worlds: [],
     statuses: new Map(),
     statusVersion: 0,
+    changes: [],
     history: null,
     timeline: [],
     timeIndex: null,
@@ -262,6 +274,7 @@ export const useApp = create<AppState>((set, get) => {
     tourWarnings: [],
     toursOpen: false,
     tour: null,
+    viewer: null,
 
     async init() {
       const backend = await getBackend();
@@ -311,10 +324,14 @@ export const useApp = create<AppState>((set, get) => {
           tourWarnings: [],
           toursOpen: false,
           tour: null,
+          viewer: null,
+          changes: [],
           loading: null,
         }));
         depsStale = false;
         void get().ensureDeps();
+        // What's staged vs not (the snapshot only carries one status per file).
+        void get().refreshStatus();
         for (const w of [...layoutClient().worlds.keys()]) if (w !== "main") layoutClient().drop(w);
         const seeds = await backend.loadLayoutCache(snap.root).catch(() => null);
         layoutClient().init("main", buildLayoutTree(snap), settings.algo, seeds, LOD.eagerDepth);
@@ -444,6 +461,39 @@ export const useApp = create<AppState>((set, get) => {
       set({ tour: null });
     },
 
+    async stagePaths(paths) {
+      const { backend, root } = get();
+      if (!backend || !root || !paths.length) return;
+      try {
+        await backend.stagePaths(root, paths);
+      } catch (e) {
+        set({ error: `Couldn't stage: ${String(e).replace(/^Error: /, "")}` });
+      }
+      await get().refreshStatus();
+    },
+
+    async unstagePaths(paths) {
+      const { backend, root } = get();
+      if (!backend || !root || !paths.length) return;
+      try {
+        await backend.unstagePaths(root, paths);
+      } catch (e) {
+        set({ error: `Couldn't unstage: ${String(e).replace(/^Error: /, "")}` });
+      }
+      await get().refreshStatus();
+    },
+
+    openViewer(path, opts = {}) {
+      const entry = get().changes.find((c) => c.path === path);
+      // A diff of a file with only staged changes shows the staged ones.
+      const staged = opts.staged ?? (!!entry && entry.staged && !entry.unstaged);
+      set({ viewer: { path, tab: opts.tab ?? "code", staged } });
+    },
+
+    closeViewer() {
+      set({ viewer: null });
+    },
+
     async back() {
       const stack = get().repoStack;
       if (!stack.length) return;
@@ -483,7 +533,7 @@ export const useApp = create<AppState>((set, get) => {
         }
         // A file that was untracked/deleted and now is gone/back also changes the tree.
         for (const [id, st] of get().statuses) if ((st === "untracked" || st === "deleted") && !statuses.has(id)) structural = true;
-        set((s) => ({ statuses, statusVersion: s.statusVersion + 1 }));
+        set((s) => ({ statuses, statusVersion: s.statusVersion + 1, changes: report.entries }));
         if (structural) {
           if (rescanTimer) clearTimeout(rescanTimer);
           await get().rescan();

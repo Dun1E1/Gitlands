@@ -2,6 +2,7 @@
  * End-to-end checks from SPEC §10 against the HTTP serve mode on a scratch copy of the sketch
  * fixture (A/B/notes.md, A/C/E/e.ts, A/C/D/F/f.ts).
  */
+import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -281,5 +282,63 @@ test("a tour drives the bus from stop to stop", async ({ page }) => {
     await expect.poll(async () => (await state()).stop).toBe(-1);
   } finally {
     rmSync(file, { force: true });
+  }
+});
+
+test("stage and unstage from the map, and read a file and its diff", async ({ page }) => {
+  try {
+    await openApp(page);
+    const status = (path: string) =>
+      page.evaluate((p) => {
+        const c = (window as any).__gitlands.store.getState().changes.find((x: any) => x.path === p);
+        return c ? `${c.status} ${c.staged ? "S" : "-"}${c.unstaged ? "U" : "-"}` : "clean";
+      }, path);
+    await expect.poll(() => status("A/C/D/F/f.ts")).toBe("modified -U");
+    await page.evaluate(async () => {
+      const st = (window as any).__gitlands.store.getState();
+      const id = (Object.values(st.worlds[0].snapshot.nodes) as any[]).find((n) => n.path === "A/C/D/F/f.ts").id;
+      await st.flyTo({ world: "main", id });
+    });
+
+    // Stage from the side panel: the map shows it staged; then unstage again.
+    await page.getByTestId("git-actions").getByTestId("stage").click();
+    await expect.poll(() => status("A/C/D/F/f.ts")).toBe("staged S-");
+    // The building on the map gets its staged flag.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const st = (window as any).__gitlands.store.getState();
+          return st.statuses.get(st.selection.id);
+        }),
+      )
+      .toBe("staged");
+    await page.getByTestId("git-actions").getByTestId("unstage").click();
+    await expect.poll(() => status("A/C/D/F/f.ts")).toBe("modified -U");
+
+    // The read-only viewer: the code with line numbers, then the diff.
+    await page.getByTestId("view-file").click();
+    const viewer = page.getByTestId("file-viewer");
+    await expect(viewer.getByTestId("viewer-code")).toContainText("return 43; // modified");
+    await expect(viewer.locator(".code-line .ln").first()).toHaveText("1");
+    await expect(viewer.locator("[contenteditable], textarea, input")).toHaveCount(0);
+    await viewer.getByTestId("viewer-tab-diff").click();
+    await expect(viewer.locator(".code-line.del")).toContainText("return 42;");
+    await expect(viewer.locator(".code-line.add")).toContainText("return 43; // modified");
+    await expect(viewer.getByTestId("viewer-diff-stats")).toHaveText("+1 −1");
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+
+    // The Changes panel lists staged and unstaged files with their own buttons.
+    await page.evaluate(() => (window as any).__gitlands.store.getState().setPanel("changes"));
+    const panel = page.getByTestId("changes-panel");
+    await expect(panel.getByTestId("change-staged")).toContainText("notes.md");
+    await panel.getByRole("button", { name: "Stage A/C/E/scratch.ts" }).click();
+    await expect.poll(() => status("A/C/E/scratch.ts")).toBe("staged S-");
+    await panel.getByRole("button", { name: "Unstage A/C/E/scratch.ts" }).click();
+    await expect.poll(() => status("A/C/E/scratch.ts")).toBe("untracked -U");
+  } finally {
+    // Leave the scratch repo as the other tests expect it.
+    execFileSync("git", ["-C", E2E_REPO, "restore", "--staged", "--", "A/C/D/F/f.ts"], { stdio: "ignore" });
+    execFileSync("git", ["-C", E2E_REPO, "rm", "--cached", "-q", "--ignore-unmatch", "--", "A/C/E/scratch.ts"], { stdio: "ignore" });
   }
 });

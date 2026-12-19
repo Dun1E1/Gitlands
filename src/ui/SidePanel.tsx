@@ -56,6 +56,11 @@ export function SidePanel() {
   const isFile = node.kind !== "dir";
   // Imports describe the working tree: only meaningful for the live main island.
   const routes = s.deps && w.kind === "main" && s.timeIndex === null && !s.compare && node.path ? neighbors(s.deps.edges, { path: node.path, isDir: node.kind === "dir" }) : null;
+  // Light Git actions: live main island only (not while time travelling or comparing).
+  const gitLive = w.kind === "main" && s.timeIndex === null && !s.compare;
+  const entry = gitLive && isFile ? s.changes.find((c) => c.path === node.path) : undefined;
+  const inside = gitLive && !isFile ? s.changes.filter((c) => !node.path || c.path.startsWith(node.path + "/")) : [];
+  const canView = node.kind === "file" && w.kind === "main" && status !== "deleted" && mark !== "removed";
   const copy = () => navigator.clipboard?.writeText(node.path).catch(() => {});
 
   return (
@@ -134,8 +139,13 @@ export function SidePanel() {
         )}
       </dl>
       <div className="actions">
+        {canView && (
+          <button className="btn primary" onClick={() => s.openViewer(node.path)} data-testid="view-file">
+            👁 View
+          </button>
+        )}
         {node.kind !== "dir" && (
-          <button className="btn primary" onClick={() => void s.openInEditor(node.path)}>
+          <button className="btn" onClick={() => void s.openInEditor(node.path)}>
             ✏️ Open in editor
           </button>
         )}
@@ -154,6 +164,46 @@ export function SidePanel() {
           </button>
         )}
       </div>
+      {(entry || inside.length > 0) && (
+        <section className="git-actions" data-testid="git-actions">
+          <h3>⎇ Git</h3>
+          {entry ? (
+            <div className="actions">
+              {entry.unstaged && (
+                <button className="btn" onClick={() => void s.stagePaths([node.path])} data-testid="stage" title="git add">
+                  {entry.status === "conflicted" ? "✔ Mark resolved" : "＋ Stage"}
+                </button>
+              )}
+              {entry.staged && (
+                <button className="btn" onClick={() => void s.unstagePaths([node.path])} data-testid="unstage" title="git restore --staged (your edits are kept)">
+                  － Unstage
+                </button>
+              )}
+              <button className="btn" onClick={() => s.openViewer(node.path, { tab: "diff" })} data-testid="view-diff">
+                ± View changes
+              </button>
+            </div>
+          ) : (
+            <>
+              <p className="muted">
+                {inside.length} changed file{inside.length === 1 ? "" : "s"} in here{inside.some((c) => c.staged) ? ` · ${inside.filter((c) => c.staged).length} staged` : ""}.
+              </p>
+              <div className="actions">
+                {inside.some((c) => c.unstaged) && (
+                  <button className="btn" onClick={() => void s.stagePaths([node.path])} data-testid="stage-all">
+                    ＋ Stage all here
+                  </button>
+                )}
+                {inside.some((c) => c.staged) && (
+                  <button className="btn" onClick={() => void s.unstagePaths([node.path])} data-testid="unstage-all">
+                    － Unstage all here
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      )}
       {routes && (
         <section className="routes" data-testid="trade-routes">
           <h3>🛤 Trade routes</h3>

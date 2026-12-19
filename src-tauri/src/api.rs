@@ -2,7 +2,7 @@
 //! (`server.rs`). Every command takes the repo root explicitly so several repos
 //! (worktree islands, submodules) can be open at once.
 
-use crate::repo::{compare, deps, history, scan, snapshot_at, status, worktrees};
+use crate::repo::{actions, compare, deps, history, scan, snapshot_at, status, worktrees};
 use crate::types::*;
 use crate::util::{discover_root, to_slash};
 use crate::watch::{self, Sink};
@@ -105,6 +105,25 @@ pub fn remove_remote(path: &str) -> Result<()> {
 /// The import graph ("trade routes") of the working tree.
 pub fn get_dependencies(root: &str, options: Option<ScanOptions>) -> Result<DepGraph> {
     deps::get_dependencies(&root_of(root)?, &options.unwrap_or_default())
+}
+
+/// Stage files or folders (`git add -A`).
+pub fn stage_paths(root: &str, paths: &[String]) -> Result<()> {
+    actions::stage_paths(&root_of(root)?, paths)
+}
+
+/// Unstage files or folders, keeping their working-tree changes.
+pub fn unstage_paths(root: &str, paths: &[String]) -> Result<()> {
+    actions::unstage_paths(&root_of(root)?, paths)
+}
+
+pub fn get_diff(root: &str, path: &str, staged: bool) -> Result<FileDiff> {
+    actions::get_diff(&root_of(root)?, path, staged)
+}
+
+/// A file's text for the viewer, from the working tree or at a commit.
+pub fn read_file(root: &str, path: &str, rev: Option<String>) -> Result<FileContent> {
+    actions::read_file(&root_of(root)?, path, rev)
 }
 
 /// Hand-written tours: the text of `.gitlands.yml` (or `.yaml`) at the repo root, if any.
@@ -229,6 +248,9 @@ struct Args {
     editor_command: Option<String>,
     json: Option<String>,
     url: Option<String>,
+    paths: Option<Vec<String>>,
+    staged: Option<bool>,
+    rev: Option<String>,
 }
 
 fn req<T>(v: Option<T>, name: &str) -> Result<T> {
@@ -265,6 +287,10 @@ pub fn dispatch(cmd: &str, args: Value) -> Result<Value> {
             Value::Null
         }
         "list_remotes" => json!(list_remotes()?),
+        "stage_paths" => json!(stage_paths(&root()?, &req(a.paths.clone(), "paths")?)?),
+        "unstage_paths" => json!(unstage_paths(&root()?, &req(a.paths.clone(), "paths")?)?),
+        "get_diff" => json!(get_diff(&root()?, &req(a.path.clone(), "path")?, a.staged.unwrap_or(false))?),
+        "read_file" => json!(read_file(&root()?, &req(a.path.clone(), "path")?, a.rev.clone())?),
         "read_tour_file" => json!(read_tour_file(&root()?)?),
         "get_dependencies" => json!(get_dependencies(&root()?, a.options.clone())?),
         "remove_remote" => json!(remove_remote(&req(a.path.clone(), "path")?)?),
