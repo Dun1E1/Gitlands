@@ -126,6 +126,15 @@ pub fn read_file(root: &str, path: &str, rev: Option<String>) -> Result<FileCont
     actions::read_file(&root_of(root)?, path, rev)
 }
 
+pub fn load_notes(root: &str) -> Result<NotesFile> {
+    crate::notes::load_notes(&root_of(root)?)
+}
+
+/// Save every note, in the repo (`shared`, to commit) or only on this computer.
+pub fn save_notes(root: &str, notes: Vec<Note>, shared: bool) -> Result<()> {
+    crate::notes::save_notes(&root_of(root)?, notes, shared)
+}
+
 /// Hand-written tours: the text of `.gitlands.yml` (or `.yaml`) at the repo root, if any.
 /// Parsed by the UI, which also checks the stops against the map.
 pub fn read_tour_file(root: &str) -> Result<Option<String>> {
@@ -251,6 +260,8 @@ struct Args {
     paths: Option<Vec<String>>,
     staged: Option<bool>,
     rev: Option<String>,
+    notes: Option<Vec<Note>>,
+    shared: Option<bool>,
 }
 
 fn req<T>(v: Option<T>, name: &str) -> Result<T> {
@@ -291,6 +302,8 @@ pub fn dispatch(cmd: &str, args: Value) -> Result<Value> {
         "unstage_paths" => json!(unstage_paths(&root()?, &req(a.paths.clone(), "paths")?)?),
         "get_diff" => json!(get_diff(&root()?, &req(a.path.clone(), "path")?, a.staged.unwrap_or(false))?),
         "read_file" => json!(read_file(&root()?, &req(a.path.clone(), "path")?, a.rev.clone())?),
+        "load_notes" => json!(load_notes(&root()?)?),
+        "save_notes" => json!(save_notes(&root()?, req(a.notes.clone(), "notes")?, a.shared.unwrap_or(false))?),
         "read_tour_file" => json!(read_tour_file(&root()?)?),
         "get_dependencies" => json!(get_dependencies(&root()?, a.options.clone())?),
         "remove_remote" => json!(remove_remote(&req(a.path.clone(), "path")?)?),

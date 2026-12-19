@@ -1424,3 +1424,111 @@ kbd {
   border-color: var(--accent);
   background: #fff8ea;
 }
+
+/* Notes: pins on the map, and the note lists */
+.note-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 3px 6px 4px;
+  background: #fffbe6;
+  border: 2px solid #f0c23b;
+  border-radius: 999px 999px 999px 2px;
+  box-shadow: 0 2px 6px rgba(90, 60, 40, 0.25);
+  color: #6b4b12;
+  z-index: 2;
+}
+.note-pin:hover,
+.note-pin.on {
+  background: #fff1b8;
+  border-color: var(--accent);
+  z-index: 3;
+}
+.note-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.note-card {
+  border: 1px solid var(--line);
+  border-left: 4px solid #f0c23b;
+  border-radius: 10px;
+  padding: 6px 8px;
+  background: #fffdf3;
+}
+.note-card p {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.note-card .meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.note-card .meta .spacer {
+  flex: 1;
+}
+.note-card .where {
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+.note-form textarea,
+.note-card textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 56px;
+  resize: vertical;
+  font: inherit;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 8px;
+  background: #fff;
+}
+.note-form textarea:focus,
+.note-card textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.note-form .row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+.share-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff8ea;
+  font-size: 13px;
+  margin: 6px 0 10px;
+}
+.share-toggle small {
+  display: block;
+  color: var(--ink-soft);
+}
+.notes-search {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 12px;
+  margin-bottom: 8px;
+}

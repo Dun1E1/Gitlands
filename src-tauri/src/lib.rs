@@ -6,6 +6,7 @@ pub mod cache;
 pub mod cli;
 pub mod commands;
 pub mod config;
+pub mod notes;
 pub mod remote;
 pub mod repo;
 pub mod server;
@@ -62,6 +63,8 @@ pub fn run(launch_path: Option<String>) {
             commands::unstage_paths,
             commands::get_diff,
             commands::read_file,
+            commands::load_notes,
+            commands::save_notes,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Gitlands");

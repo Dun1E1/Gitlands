@@ -137,6 +137,16 @@ pub async fn read_file(root: String, path: String, rev: Option<String>) -> R<Fil
 }
 
 #[tauri::command]
+pub async fn load_notes(root: String) -> R<NotesFile> {
+    blocking(move || api::load_notes(&root)).await
+}
+
+#[tauri::command]
+pub async fn save_notes(root: String, notes: Vec<Note>, shared: bool) -> R<()> {
+    blocking(move || api::save_notes(&root, notes, shared)).await
+}
+
+#[tauri::command]
 pub async fn read_tour_file(root: String) -> R<Option<String>> {
     blocking(move || api::read_tour_file(&root)).await
 }

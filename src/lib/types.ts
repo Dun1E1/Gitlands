@@ -15,6 +15,8 @@ export type { HistorySummary } from "../bindings/HistorySummary";
 export type { LastCommit } from "../bindings/LastCommit";
 export type { LaunchArgs } from "../bindings/LaunchArgs";
 export type { MapNode } from "../bindings/MapNode";
+export type { Note } from "../bindings/Note";
+export type { NotesFile } from "../bindings/NotesFile";
 export type { NodeHistory } from "../bindings/NodeHistory";
 export type { NodeKind } from "../bindings/NodeKind";
 export type { RefInfo } from "../bindings/RefInfo";

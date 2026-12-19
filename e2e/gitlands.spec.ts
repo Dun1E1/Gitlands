@@ -3,7 +3,7 @@
  * fixture (A/B/notes.md, A/C/E/e.ts, A/C/D/F/f.ts).
  */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PORT, E2E_REPO } from "./env";
@@ -340,5 +340,44 @@ test("stage and unstage from the map, and read a file and its diff", async ({ pa
     // Leave the scratch repo as the other tests expect it.
     execFileSync("git", ["-C", E2E_REPO, "restore", "--staged", "--", "A/C/D/F/f.ts"], { stdio: "ignore" });
     execFileSync("git", ["-C", E2E_REPO, "rm", "--cached", "-q", "--ignore-unmatch", "--", "A/C/E/scratch.ts"], { stdio: "ignore" });
+  }
+});
+
+test("notes pin to the map and can be shared with the team", async ({ page }) => {
+  const shared = join(E2E_REPO, ".gitlands");
+  try {
+    await openApp(page);
+    const id = await page.evaluate(async () => {
+      const st = (window as any).__gitlands.store.getState();
+      const id = (Object.values(st.worlds[0].snapshot.nodes) as any[]).find((n) => n.path === "A/C/E/e.ts").id;
+      await st.flyTo({ world: "main", id });
+      return id as string;
+    });
+
+    // Write a note in the side panel; a pin appears on the building.
+    const section = page.getByTestId("notes-section");
+    await section.getByTestId("note-input").fill("Keep this in sync with f.ts");
+    await section.getByTestId("note-add").click();
+    await expect(section.getByTestId("note")).toContainText("Keep this in sync with f.ts");
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__gitlands.pins.pins.map((p: any) => p.id)))
+      .toContain(id);
+
+    // Share it: the notes move into the repo.
+    await page.getByTestId("open-notes").click();
+    const panel = page.getByTestId("notes-panel");
+    await expect(panel.getByTestId("note")).toHaveCount(1);
+    await panel.getByTestId("notes-shared").check();
+    await expect.poll(() => existsSync(join(shared, "notes.json"))).toBe(true);
+    expect(readFileSync(join(shared, "notes.json"), "utf8")).toContain('"path": "A/C/E/e.ts"');
+
+    // Unshare and delete: the repo file goes away and the pin with it.
+    await panel.getByTestId("notes-shared").uncheck();
+    await expect.poll(() => existsSync(shared)).toBe(false);
+    await panel.getByTestId("note-delete").click();
+    await expect(panel.getByTestId("note")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as any).__gitlands.pins.pins.length)).toBe(0);
+  } finally {
+    rmSync(shared, { recursive: true, force: true });
   }
 });

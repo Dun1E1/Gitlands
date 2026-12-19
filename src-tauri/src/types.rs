@@ -339,3 +339,31 @@ pub struct FileDiff {
     pub binary: bool,
     pub truncated: bool,
 }
+
+/// A note pinned to a file or folder (see `notes.rs`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Note {
+    pub id: String,
+    /// Repo-relative path of the file or folder ("" = the whole island).
+    pub path: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub author: Option<String>,
+    /// RFC 3339.
+    pub created: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub updated: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotesFile {
+    pub notes: Vec<Note>,
+    /// Kept in the repo (`.gitlands/notes.json`) rather than only on this computer.
+    pub shared: bool,
+    /// Who's writing (git's user.name), for new notes.
+    pub author: Option<String>,
+}

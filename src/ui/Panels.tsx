@@ -185,6 +185,13 @@ export function LegendPanel() {
         </ul>
       </section>
       <section>
+        <h3>📌 Notes</h3>
+        <ul className="legend">
+          <li>📌 A note on this building or region (hover to read it)</li>
+          <li>📌3 Several notes, some on smaller places inside</li>
+        </ul>
+      </section>
+      <section>
         <h3>🛤 Trade routes = imports</h3>
         <ul className="legend">
           <li>

@@ -13,6 +13,8 @@ import type {
   HistoryOpts,
   HistorySummary,
   LaunchArgs,
+  Note,
+  NotesFile,
   RefInfo,
   RemoteRepo,
   RepoEvent,
@@ -55,6 +57,8 @@ export interface Backend {
   getDiff(root: string, path: string, staged: boolean): Promise<FileDiff>;
   /** A file's text from the working tree, or at commit `rev`. */
   readFile(root: string, path: string, rev?: string): Promise<FileContent>;
+  loadNotes(root: string): Promise<NotesFile>;
+  saveNotes(root: string, notes: Note[], shared: boolean): Promise<void>;
   /** Pick a folder (desktop only; HTTP mode returns null). */
   pickFolder(): Promise<string | null>;
   onEvent(cb: (e: RepoEvent) => void): () => void;
@@ -93,6 +97,8 @@ function makeBackend(kind: Backend["kind"], call: Call, onEvent: Backend["onEven
     unstagePaths: (root, paths) => c("unstage_paths", { root, paths }),
     getDiff: (root, path, staged) => c("get_diff", { root, path, staged }),
     readFile: (root, path, rev) => c("read_file", { root, path, rev }),
+    loadNotes: (root) => c("load_notes", { root }),
+    saveNotes: (root, notes, shared) => c("save_notes", { root, notes, shared }),
     pickFolder,
     onEvent,
   };

@@ -8,6 +8,7 @@ import { Controls } from "./Controls";
 import { Extras } from "./Extras";
 import { FrameDriver } from "./FrameDriver";
 import { Labels } from "./Labels";
+import { NotePins } from "./NotePins";
 import { TourBus } from "./TourBus";
 import { Routes } from "./TradeRoutes";
 import { Sea } from "./Sea";
@@ -44,6 +45,7 @@ export function Scene() {
         <TourBus />
         <Controls />
         <Labels container={overlay} />
+        <NotePins container={overlay} />
       </Canvas>
       <div className="overlay" ref={setOverlay} />
     </div>

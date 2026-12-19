@@ -14,8 +14,10 @@ import { TopBar } from "./ui/TopBar";
 import { buildingStats } from "./world/Buildings";
 import { routeStats } from "./world/routes";
 import { tourView } from "./world/TourBus";
+import { pinStats } from "./world/NotePins";
 import { ToursMenu, TourGuide } from "./ui/Tour";
 import { FileViewer } from "./ui/FileViewer";
+import { NotesPanel } from "./ui/Notes";
 import { trafficStats } from "./world/Traffic";
 import { rig } from "./world/rig";
 import { Scene } from "./world/Scene";
@@ -36,6 +38,7 @@ window.__gitlands = {
   traffic: trafficStats,
   routes: routeStats,
   tour: tourView,
+  pins: pinStats,
   labels: () => [...document.querySelectorAll<HTMLElement>(".labels .label")].filter((e) => e.style.display !== "none").map((e) => ({ text: e.dataset.label, path: e.dataset.path, cls: e.className })),
 };
 
@@ -62,6 +65,7 @@ export default function App() {
           {panel === "commits" && <CommitsPanel />}
           {panel === "legend" && <LegendPanel />}
           {panel === "settings" && <SettingsPanel />}
+          {panel === "notes" && <NotesPanel />}
           <SidePanel />
           {hasRepo && <ToursMenu />}
           {hasRepo && <TourGuide />}

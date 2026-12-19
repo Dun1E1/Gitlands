@@ -4,6 +4,7 @@ import { authorColor } from "../lib/palette";
 import { nodeId } from "../lib/hash";
 import { useApp } from "../store";
 import { neighbors, type Neighbor } from "../world/routes";
+import { NotesSection } from "./Notes";
 import { fmtBytes, fmtDate, relTime } from "./hooks";
 
 const SHOWN = 8;
@@ -204,6 +205,7 @@ export function SidePanel() {
           )}
         </section>
       )}
+      {w.kind === "main" && <NotesSection path={node.path} isDir={node.kind === "dir"} />}
       {routes && (
         <section className="routes" data-testid="trade-routes">
           <h3>🛤 Trade routes</h3>

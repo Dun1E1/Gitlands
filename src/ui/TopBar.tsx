@@ -127,6 +127,9 @@ export function TopBar() {
               🏝🏝
             </button>
           )}
+          <button className={`btn ${s.panel === "notes" ? "on" : ""}`} onClick={() => s.setPanel("notes")} title="Notes pinned to the map" data-testid="open-notes">
+            📌{s.notes.length > 0 ? ` ${s.notes.length}` : ""}
+          </button>
           <button className={`btn ${s.panel === "legend" ? "on" : ""}`} onClick={() => s.setPanel("legend")} title="Legend">
             ?
           </button>

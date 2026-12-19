@@ -7,6 +7,7 @@ import { getBackend, type Backend } from "../lib/backend";
 import { remoteName, sameRepoPath } from "../lib/remote";
 export { remoteName, sameRepoPath };
 import { nodeId } from "../lib/hash";
+import { newNote } from "../lib/notes";
 import { autoTour, parseTourFile, type Tour } from "../lib/tours";
 import type {
   CommitInfo,
@@ -16,6 +17,7 @@ import type {
   FileStatus,
   HistorySummary,
   MapNode,
+  Note,
   RefInfo,
   RemoteRepo,
   RepoEvent,
@@ -47,7 +49,7 @@ export interface Sel {
   id: string;
 }
 
-export type Panel = "none" | "changes" | "commits" | "settings" | "legend";
+export type Panel = "none" | "changes" | "commits" | "settings" | "legend" | "notes";
 
 export interface AppState {
   backend: Backend | null;
@@ -95,6 +97,11 @@ export interface AppState {
   tour: { tour: Tour; index: number } | null;
   /** The read-only file viewer: which file, and code or diff. */
   viewer: { path: string; tab: "code" | "diff"; staged: boolean } | null;
+  /** Notes pinned to files and folders, and whether they're kept in the repo (shared). */
+  notes: Note[];
+  notesShared: boolean;
+  /** git's user.name, signed on new notes. */
+  notesAuthor: string | null;
 
   init(): Promise<void>;
   openRepo(path: string, opts?: { push?: boolean }): Promise<void>;
@@ -119,6 +126,12 @@ export interface AppState {
   unstagePaths(paths: string[]): Promise<void>;
   openViewer(path: string, opts?: { tab?: "code" | "diff"; staged?: boolean }): void;
   closeViewer(): void;
+  loadNotes(): Promise<void>;
+  addNote(path: string, text: string): Promise<void>;
+  updateNote(id: string, text: string): Promise<void>;
+  deleteNote(id: string): Promise<void>;
+  /** Keep notes in the repo (`.gitlands/notes.json`, to commit) or only on this computer. */
+  setNotesShared(shared: boolean): Promise<void>;
   back(): Promise<void>;
   rescan(): Promise<void>;
   refreshStatus(): Promise<void>;
@@ -149,6 +162,8 @@ let depsTimer: ReturnType<typeof setTimeout> | null = null;
 /** The graph is out of date (files changed since it was read). */
 let depsStale = false;
 let depsLoading: string | null = null;
+/** A notes save is in flight: don't let a reload overwrite it with the older file. */
+let notesSaving = false;
 
 function scanOptions(s: Settings): ScanOptions {
   return { excludedDirs: s.excludedDirs, showExcludedAsFog: s.showFog };
@@ -239,6 +254,23 @@ export const useApp = create<AppState>((set, get) => {
     }
   };
 
+  /** Show the change right away, then write it; on failure, say so and re-read what's saved. */
+  const saveNotes = async (notes: Note[], shared: boolean) => {
+    const { backend, root } = get();
+    if (!backend || !root) return;
+    set({ notes, notesShared: shared });
+    notesSaving = true;
+    try {
+      await backend.saveNotes(root, notes, shared);
+    } catch (e) {
+      set({ error: `Couldn't save the notes: ${String(e).replace(/^Error: /, "")}` });
+      notesSaving = false;
+      await get().loadNotes();
+    } finally {
+      notesSaving = false;
+    }
+  };
+
   return {
     backend: null,
     error: null,
@@ -275,6 +307,9 @@ export const useApp = create<AppState>((set, get) => {
     toursOpen: false,
     tour: null,
     viewer: null,
+    notes: [],
+    notesShared: false,
+    notesAuthor: null,
 
     async init() {
       const backend = await getBackend();
@@ -326,12 +361,15 @@ export const useApp = create<AppState>((set, get) => {
           tour: null,
           viewer: null,
           changes: [],
+          notes: [],
+          notesShared: false,
           loading: null,
         }));
         depsStale = false;
         void get().ensureDeps();
         // What's staged vs not (the snapshot only carries one status per file).
         void get().refreshStatus();
+        void get().loadNotes();
         for (const w of [...layoutClient().worlds.keys()]) if (w !== "main") layoutClient().drop(w);
         const seeds = await backend.loadLayoutCache(snap.root).catch(() => null);
         layoutClient().init("main", buildLayoutTree(snap), settings.algo, seeds, LOD.eagerDepth);
@@ -494,6 +532,42 @@ export const useApp = create<AppState>((set, get) => {
       set({ viewer: null });
     },
 
+    async loadNotes() {
+      const { backend, root } = get();
+      if (!backend || !root || notesSaving) return;
+      try {
+        const f = await backend.loadNotes(root);
+        if (get().root === root && !notesSaving) set({ notes: f.notes, notesShared: f.shared, notesAuthor: f.author });
+      } catch (e) {
+        set({ error: `Couldn't read the notes: ${String(e).replace(/^Error: /, "")}` });
+      }
+    },
+
+    async addNote(path, text) {
+      if (!text.trim()) return;
+      await saveNotes([...get().notes, newNote(path, text, get().notesAuthor)], get().notesShared);
+    },
+
+    async updateNote(id, text) {
+      if (!text.trim()) return get().deleteNote(id);
+      const now = new Date().toISOString();
+      await saveNotes(
+        get().notes.map((n) => (n.id === id ? { ...n, text: text.trim(), updated: now } : n)),
+        get().notesShared,
+      );
+    },
+
+    async deleteNote(id) {
+      await saveNotes(
+        get().notes.filter((n) => n.id !== id),
+        get().notesShared,
+      );
+    },
+
+    async setNotesShared(shared) {
+      await saveNotes(get().notes, shared);
+    },
+
     async back() {
       const stack = get().repoStack;
       if (!stack.length) return;
@@ -511,6 +585,8 @@ export const useApp = create<AppState>((set, get) => {
         for (const n of Object.values(snap.nodes)) if (n.status && n.status !== "clean") statuses.set(n.id, n.status);
         set((s) => ({ live: snap, statuses, statusVersion: s.statusVersion + 1 }));
         if (timeIndex === null && !compare) showSnapshot(snap);
+        // Shared notes may have come in with a pull.
+        void get().loadNotes();
         // Imports may have changed too; re-read them once edits settle.
         depsStale = true;
         if (depsTimer) clearTimeout(depsTimer);
