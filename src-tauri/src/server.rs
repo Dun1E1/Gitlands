@@ -5,12 +5,17 @@
 //!   GET  /api/events?since=<seq>           → long-poll {"seq": n, "events": [...]}
 //!   GET  /*                                 → static files from `--static <dir>` (SPA fallback)
 //!
-//! Binds to 127.0.0.1 only.
+//! Binds to 127.0.0.1 only. `--port 0` lets the OS pick a free port; the chosen one is printed
+//! on stdout as `GITLANDS_PORT=<n>` for whoever started the server (the VS Code extension).
+//!
+//! With `$GITLANDS_TOKEN` set, every /api/ call except /api/health must carry it in the
+//! `x-gitlands-token` header. Any web page can reach a port on 127.0.0.1, so a server that runs
+//! for long (as the extension's does) needs this to keep other sites away from the repo.
 
 use crate::api;
 use crate::types::RepoEvent;
 use serde_json::json;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -23,6 +28,7 @@ struct EventLog {
 }
 
 pub fn serve(port: u16, static_dir: Option<PathBuf>) -> anyhow::Result<()> {
+    let token: Option<Arc<str>> = std::env::var("GITLANDS_TOKEN").ok().filter(|t| !t.is_empty()).map(Into::into);
     let log: Arc<(Mutex<EventLog>, Condvar)> = Arc::new((Mutex::new(EventLog::default()), Condvar::new()));
     {
         let log = log.clone();
@@ -39,11 +45,15 @@ pub fn serve(port: u16, static_dir: Option<PathBuf>) -> anyhow::Result<()> {
         }));
     }
     let server = Server::http(("127.0.0.1", port)).map_err(|e| anyhow::anyhow!("bind 127.0.0.1:{port}: {e}"))?;
+    let port = server.server_addr().to_ip().map_or(port, |a| a.port());
     eprintln!("gitlands: serving on http://127.0.0.1:{port}");
+    println!("GITLANDS_PORT={port}");
+    let _ = std::io::stdout().flush();
     for req in server.incoming_requests() {
         let log = log.clone();
         let static_dir = static_dir.clone();
-        std::thread::spawn(move || handle(req, &log, static_dir.as_deref()));
+        let token = token.clone();
+        std::thread::spawn(move || handle(req, &log, static_dir.as_deref(), token.as_deref()));
     }
     Ok(())
 }
@@ -54,7 +64,7 @@ fn header(k: &str, v: &str) -> Header {
 
 fn cors<R: Read>(r: Response<R>) -> Response<R> {
     r.with_header(header("Access-Control-Allow-Origin", "*"))
-        .with_header(header("Access-Control-Allow-Headers", "content-type"))
+        .with_header(header("Access-Control-Allow-Headers", "content-type, x-gitlands-token"))
         .with_header(header("Access-Control-Allow-Methods", "GET, POST, OPTIONS"))
 }
 
@@ -62,7 +72,21 @@ fn json_response(status: u16, body: String) -> Response<std::io::Cursor<Vec<u8>>
     cors(Response::from_string(body).with_status_code(status).with_header(header("Content-Type", "application/json")))
 }
 
-fn handle(mut req: Request, log: &Arc<(Mutex<EventLog>, Condvar)>, static_dir: Option<&std::path::Path>) {
+/// Whether a request may use the API: always without a token, else only with the same token.
+fn authorized(req: &Request, token: Option<&str>) -> bool {
+    let Some(token) = token else { return true };
+    req.headers()
+        .iter()
+        .find(|h| h.field.equiv("x-gitlands-token"))
+        .is_some_and(|h| same(h.value.as_str().as_bytes(), token.as_bytes()))
+}
+
+/// Compares without stopping at the first difference (no timing hints about the token).
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+fn handle(mut req: Request, log: &Arc<(Mutex<EventLog>, Condvar)>, static_dir: Option<&std::path::Path>, token: Option<&str>) {
     let url = req.url().to_string();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
     let path = path.to_string();
@@ -74,6 +98,11 @@ fn handle(mut req: Request, log: &Arc<(Mutex<EventLog>, Condvar)>, static_dir: O
 
     if path == "/api/health" {
         let _ = req.respond(json_response(200, json!({ "ok": true }).to_string()));
+        return;
+    }
+
+    if path.starts_with("/api/") && !authorized(&req, token) {
+        let _ = req.respond(json_response(401, json!({ "error": "missing or wrong token" }).to_string()));
         return;
     }
 
@@ -147,5 +176,18 @@ fn handle(mut req: Request, log: &Arc<(Mutex<EventLog>, Condvar)>, static_dir: O
         Err(_) => {
             let _ = req.respond(cors(Response::from_string("not found").with_status_code(404)));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::same;
+
+    #[test]
+    fn tokens_compare_whole() {
+        assert!(same(b"abc", b"abc"));
+        assert!(!same(b"abc", b"abd"));
+        assert!(!same(b"abc", b"ab"));
+        assert!(!same(b"", b"x"));
     }
 }

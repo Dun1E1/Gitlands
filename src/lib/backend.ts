@@ -3,6 +3,7 @@
  *  - Tauri `invoke` + events (desktop app)
  *  - HTTP to `gitlands --serve` (plain browser: E2E tests, future editor webviews)
  */
+import { apiToken } from "./host";
 import type {
   CommitInfo,
   CompareResult,
@@ -132,10 +133,12 @@ async function tauriBackend(): Promise<Backend> {
 }
 
 function httpBackend(base: string): Backend {
+  const token = apiToken();
+  const auth: Record<string, string> = token ? { "x-gitlands-token": token } : {};
   const call: Call = async (cmd, args) => {
     const r = await fetch(`${base}/api/${cmd}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...auth },
       body: JSON.stringify(args ?? {}),
     });
     const body = await r.json();
@@ -151,7 +154,7 @@ function httpBackend(base: string): Backend {
     let since = 0;
     while (listeners.size > 0) {
       try {
-        const r = await fetch(`${base}/api/events?since=${since}`);
+        const r = await fetch(`${base}/api/events?since=${since}`, { headers: auth });
         const body = (await r.json()) as { seq: number; events: RepoEvent[] };
         since = body.seq;
         for (const e of body.events) listeners.forEach((l) => l(e));

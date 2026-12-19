@@ -1,5 +1,6 @@
 /** App state (zustand). Geometry lives in the layout client; camera pose in the rig. */
 import { create } from "zustand";
+import { inEditorHost, onHostMessage, postToHost, repoRelative } from "../lib/host";
 import { isMarkdown } from "../lib/markdown";
 import { HISTORY, INTERIOR, LOD, WATCH, WORLD } from "../config";
 import { layoutClient } from "../layout/client";
@@ -170,9 +171,12 @@ export interface AppState {
   updateSettings(patch: Partial<Settings>): void;
   openInEditor(path: string, line?: number): Promise<void>;
   reveal(path: string): Promise<void>;
+  /** Fly to the file being edited in the host editor (an absolute path; ignored if outside). */
+  followFile(file: string): Promise<void>;
 }
 
 const snapshotCache = new Map<string, RepoSnapshot>();
+let unlistenHost: (() => void) | null = null;
 let statusTimer: ReturnType<typeof setTimeout> | null = null;
 let rescanTimer: ReturnType<typeof setTimeout> | null = null;
 let seedsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -341,6 +345,11 @@ export const useApp = create<AppState>((set, get) => {
       rig.setFlat(get().settings.flat);
       unlisten?.();
       unlisten = backend.onEvent(handleEvent);
+      if (inEditorHost()) {
+        unlistenHost?.();
+        unlistenHost = onHostMessage((m) => m.type === "focus" && void get().followFile(m.file));
+        postToHost({ type: "ready" });
+      }
       void get().loadRemotes();
       try {
         const launch = await backend.getLaunchArgs();
@@ -889,6 +898,7 @@ export const useApp = create<AppState>((set, get) => {
     async openInEditor(path, line) {
       const { backend, root, settings } = get();
       if (!backend || !root) return;
+      if (inEditorHost()) return postToHost({ type: "open", root, path, line });
       try {
         await backend.openInEditor(root, path, line, settings.editorCommand || undefined);
       } catch (e) {
@@ -896,9 +906,20 @@ export const useApp = create<AppState>((set, get) => {
       }
     },
 
+    async followFile(file) {
+      const { root, worlds, viewer, interior, timeIndex, compare } = get();
+      // Leave the view alone while the user is busy with it.
+      if (!root || viewer || interior || timeIndex !== null || compare) return;
+      const path = repoRelative(root, file);
+      const main = worlds.find((w) => w.kind === "main");
+      const node = path && main ? Object.values(main.snapshot.nodes).find((n) => n.path === path) : undefined;
+      if (node && get().selection?.id !== node.id) await get().flyTo({ world: "main", id: node.id });
+    },
+
     async reveal(path) {
       const { backend, root } = get();
       if (!backend || !root) return;
+      if (inEditorHost()) return postToHost({ type: "reveal", root, path });
       await backend.revealInFileManager(root, path).catch((e) => set({ error: String(e) }));
     },
   };

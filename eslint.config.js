@@ -3,7 +3,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules", "src-tauri", "fixtures", "test-results", "playwright-report", "src/bindings"] },
+  { ignores: ["dist", "node_modules", "src-tauri", "fixtures", "test-results", "playwright-report", "src/bindings", "vscode/out"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

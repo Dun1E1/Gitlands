@@ -1,0 +1,74 @@
+{
+  "name": "gitlands",
+  "displayName": "Gitlands",
+  "description": "See your repository as a cozy, zoomable world map, right next to your code.",
+  "version": "0.0.1",
+  "publisher": "gitlands",
+  "private": true,
+  "license": "MIT",
+  "icon": "icon.png",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Visualization",
+    "SCM Providers"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [],
+  "extensionKind": [
+    "workspace"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "gitlands.open",
+        "title": "Open Map",
+        "category": "Gitlands"
+      },
+      {
+        "command": "gitlands.showFile",
+        "title": "Show This File on the Map",
+        "category": "Gitlands"
+      }
+    ],
+    "menus": {
+      "editor/title/context": [
+        {
+          "command": "gitlands.showFile",
+          "group": "gitlands"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "gitlands.showFile",
+          "group": "gitlands"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Gitlands",
+      "properties": {
+        "gitlands.followActiveEditor": {
+          "type": "boolean",
+          "default": true,
+          "description": "Fly the map to the file you are editing."
+        },
+        "gitlands.serverPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the gitlands binary. Empty: the one that comes with the extension."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "watch": "tsc -p . --watch"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.90.0",
+    "typescript": "^5.6.0"
+  }
+}

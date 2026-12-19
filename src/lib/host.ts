@@ -1,0 +1,54 @@
+/**
+ * When Gitlands runs inside an editor (the VS Code extension shows it in an iframe), files open
+ * in that editor, and the map can follow the file being edited. The page and the editor talk
+ * with postMessage; the extension's webview relays between the iframe and VS Code.
+ *
+ * URL: `?api=<server>&host=vscode#token=<secret>` (the token stays out of the request line).
+ */
+
+export type ToHost =
+  | { type: "open"; root: string; path: string; line?: number }
+  | { type: "reveal"; root: string; path: string }
+  | { type: "ready" };
+
+export type FromHost = { type: "focus"; file: string };
+
+export function hostName(): string | null {
+  if (typeof window === "undefined" || window.parent === window) return null;
+  return new URLSearchParams(window.location.search).get("host");
+}
+
+export function inEditorHost(): boolean {
+  return hostName() === "vscode";
+}
+
+export function apiToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.hash.slice(1)).get("token");
+}
+
+export function postToHost(msg: ToHost) {
+  window.parent.postMessage({ gitlands: msg }, "*");
+}
+
+export function onHostMessage(cb: (msg: FromHost) => void): () => void {
+  const on = (e: MessageEvent) => {
+    if (e.source !== window.parent) return;
+    const m = (e.data as { gitlands?: FromHost } | null)?.gitlands;
+    if (m && typeof m.type === "string") cb(m);
+  };
+  window.addEventListener("message", on);
+  return () => window.removeEventListener("message", on);
+}
+
+/** `file` (absolute, any slashes) as a path inside `root`, or null if it is outside. */
+export function repoRelative(root: string, file: string): string | null {
+  const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+  const r = norm(root);
+  const f = norm(file);
+  // Windows paths compare without case (and drive letters come both ways).
+  const win = /^[a-z]:\//i.test(r);
+  const [a, b] = win ? [r.toLowerCase(), f.toLowerCase()] : [r, f];
+  if (b === a) return "";
+  return b.startsWith(a + "/") ? f.slice(r.length + 1) : null;
+}
