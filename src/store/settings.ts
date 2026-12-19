@@ -23,6 +23,8 @@ export interface Settings {
   /** Trade routes: imports drawn as arcs between the places that use each other. */
   routes: boolean;
   onboarded: boolean;
+  /** Rendering: adapt to the GPU, favor speed, or favor sharpness (see world/Quality.tsx). */
+  graphics: "auto" | "smooth" | "sharp";
   /** Look for a newer release on launch (desktop app). */
   checkUpdates: boolean;
   /** The folder tree sidebar on the left. */
@@ -51,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   routes: false,
   onboarded: false,
   checkUpdates: true,
+  graphics: "auto",
   tree: true,
   treeWidth: 280,
 };

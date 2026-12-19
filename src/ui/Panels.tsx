@@ -5,9 +5,10 @@ import { authorColor, PALETTES } from "../lib/palette";
 import type { StatusEntry } from "../lib/types";
 import { useApp } from "../store";
 import { DEFAULT_EXCLUDED } from "../store/settings";
+import { quality } from "../world/Quality";
 import { KIND_LABELS, ROOM_COLORS } from "../world/rooms";
 import { ROUTE_COLORS } from "../world/routes";
-import { relTime } from "./hooks";
+import { relTime, useFrameValue } from "./hooks";
 import { UpdateSettings } from "./Updates";
 
 const STATUS_ICON: Record<string, string> = { modified: "🏗", staged: "🚩", untracked: "📐", deleted: "🪧", conflicted: "🎈", renamed: "↪" };
@@ -241,6 +242,15 @@ export function LegendPanel() {
   );
 }
 
+/** What the renderer is doing right now (resolution, frame rate). */
+function GraphicsNote() {
+  const text = useFrameValue(() => {
+    const scale = Math.round((quality.dpr / Math.max(1, window.devicePixelRatio)) * 100);
+    return quality.idle ? `Drawing at ${scale}% resolution · resting while nothing moves` : `Drawing at ${scale}% resolution${quality.fps ? ` · ${quality.fps} fps` : ""}`;
+  });
+  return <p className="muted small graphics-note">{text}</p>;
+}
+
 export function SettingsPanel() {
   const s = useApp((x) => x.settings);
   const update = useApp((x) => x.updateSettings);
@@ -269,6 +279,15 @@ export function SettingsPanel() {
             <option value="treemap">Blocks (treemap)</option>
           </select>,
         )}
+        {row(
+          "Graphics",
+          <select value={s.graphics} onChange={(e) => update({ graphics: e.target.value as typeof s.graphics })} data-testid="graphics">
+            <option value="auto">Auto (adapts to your computer)</option>
+            <option value="smooth">Smooth (for slower graphics)</option>
+            <option value="sharp">Sharp (full resolution)</option>
+          </select>,
+        )}
+        <GraphicsNote />
         {row("Flat 2D mode", <input type="checkbox" checked={s.flat} onChange={(e) => update({ flat: e.target.checked })} />)}
         {row("Rolling horizon", <input type="checkbox" checked={s.curvature} onChange={(e) => update({ curvature: e.target.checked })} />)}
         {row("Traffic", <input type="checkbox" checked={s.traffic} onChange={(e) => update({ traffic: e.target.checked })} />)}

@@ -22,6 +22,7 @@ export function Sea() {
           uShallow: { value: new Color() },
           uDeep: { value: new Color() },
           uIslands: { value: Array.from({ length: MAX_ISLANDS }, () => new Vector2(1e6, 1e6)) },
+          uIslandCount: { value: 1 },
           uRadius: { value: LAYOUT.worldRadius },
         },
         vertexShader: /* glsl */ `
@@ -37,11 +38,17 @@ export function Sea() {
             gl_Position = projectionMatrix * viewMatrix * wp;
           }`,
         fragmentShader: /* glsl */ `
-          uniform vec3 uShallow; uniform vec3 uDeep; uniform vec2 uIslands[${MAX_ISLANDS}]; uniform float uRadius; uniform float uTime;
+          uniform vec3 uShallow; uniform vec3 uDeep; uniform vec2 uIslands[${MAX_ISLANDS}]; uniform int uIslandCount; uniform float uRadius; uniform float uTime;
           varying vec2 vXZ; varying float vWave;
           void main() {
-            float dmin = 1e9;
-            for (int i = 0; i < ${MAX_ISLANDS}; i++) dmin = min(dmin, length(vXZ - uIslands[i]));
+            // Nearest island: squared distances, and only the islands there are.
+            float d2 = 1e18;
+            for (int i = 0; i < ${MAX_ISLANDS}; i++) {
+              if (i >= uIslandCount) break;
+              vec2 d = vXZ - uIslands[i];
+              d2 = min(d2, dot(d, d));
+            }
+            float dmin = sqrt(d2);
             float shallow = 1.0 - smoothstep(uRadius * 0.98, uRadius * 1.35, dmin);
             vec3 c = mix(uDeep, uShallow, shallow);
             float foam = smoothstep(0.75, 1.0, sin((dmin - uTime * 6.0) * 0.08) * 0.5 + 0.5) * (1.0 - smoothstep(uRadius * 1.0, uRadius * 1.12, dmin));
@@ -58,6 +65,7 @@ export function Sea() {
     const pal = PALETTES[st.settings.palette];
     mat.uniforms.uShallow.value.set(pal.sea);
     mat.uniforms.uDeep.value.set(pal.seaDeep);
+    mat.uniforms.uIslandCount.value = Math.max(1, Math.min(MAX_ISLANDS, st.worlds.length));
     const arr = mat.uniforms.uIslands.value as Vector2[];
     for (let i = 0; i < MAX_ISLANDS; i++) {
       const w = st.worlds[i];
@@ -67,8 +75,9 @@ export function Sea() {
 
   const span = Math.max(LAYOUT.worldRadius * 12, (rig.bounds.maxX - rig.bounds.minX) * 3);
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} material={mat} frustumCulled={false}>
-      <planeGeometry args={[span, span, 160, 160]} />
+    // Drawn after the land, so the pixels the land covers skip the water shader.
+    <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} material={mat} frustumCulled={false} renderOrder={1}>
+      <planeGeometry args={[span, span, 96, 96]} />
     </mesh>
   );
 }

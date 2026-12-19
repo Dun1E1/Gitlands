@@ -9,6 +9,7 @@ import { Extras } from "./Extras";
 import { Interior } from "./Interior";
 import { FrameDriver } from "./FrameDriver";
 import { Labels } from "./Labels";
+import { Quality, useAntialias } from "./Quality";
 import { NotePins } from "./NotePins";
 import { TourBus } from "./TourBus";
 import { Routes } from "./TradeRoutes";
@@ -20,11 +21,17 @@ export function Scene() {
   const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
   const palette = useApp((s) => s.settings.palette);
   const sky = PALETTES[palette].sky;
+  // Anti-aliasing is fixed when the GL context is made: "smooth" makes a new one without it.
+  const graphics = useApp((s) => s.settings.graphics);
+  const autoAa = useAntialias((s) => s.on);
+  const aa = graphics === "sharp" || (graphics === "auto" && autoAa);
   return (
     <div className="scene">
       <Canvas
-        dpr={[1, 2]}
-        gl={{ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: false }}
+        key={aa ? "aa" : "no-aa"}
+        frameloop="never"
+        dpr={1}
+        gl={{ antialias: aa, powerPreference: "high-performance", preserveDrawingBuffer: false }}
         camera={{ fov: CAMERA.fovDeg, near: 0.1, far: 10000, position: [0, 800, 800] }}
         onCreated={(state) => {
           state.gl.setClearColor(sky);
@@ -36,6 +43,7 @@ export function Scene() {
         <fog attach="fog" args={[sky, 2500, 9000]} />
         <hemisphereLight args={["#fff8ee", "#9ab8a0", 1.6]} />
         <directionalLight position={[300, 600, 200]} intensity={1.7} color="#fff2dc" />
+        <Quality />
         <FrameDriver />
         <Sea />
         <Terrain />
