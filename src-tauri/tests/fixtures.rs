@@ -241,6 +241,39 @@ fn watcher_reports_edits() {
     assert!(seen, "fs_changed for e.ts within 1 s");
 }
 
+/// Reading the repo (as every rescan does) must not look like a change, or rescans loop forever.
+#[test]
+fn watcher_ignores_reads() {
+    use gitlands_lib::types::RepoEvent;
+    let (_tmp, root) = private_sketch();
+    let root = gitlands_lib::util::dunce_canonicalize(&root).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel::<RepoEvent>();
+    let tx = Mutex::new(tx);
+    gitlands_lib::watch::watch_repo(&root, std::sync::Arc::new(move |e| {
+        let _ = tx.lock().unwrap().send(e);
+    }))
+    .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    while rx.try_recv().is_ok() {}
+    // What a rescan does: read every file, HEAD and the refs, and run read-only git commands.
+    for p in ["A/C/E/e.ts", "A/C/D/F/f.ts", "A/B/notes.md", ".git/HEAD", ".git/config"] {
+        let _ = std::fs::read(root.join(p)).unwrap();
+    }
+    let _ = scan::open_repo(&root, &opts()).unwrap();
+    let _ = history::get_timeline(&root, 50).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1200);
+    let mut events = vec![];
+    while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+        match rx.recv_timeout(left) {
+            Ok(e) => events.push(e),
+            Err(_) => break,
+        }
+    }
+    gitlands_lib::watch::unwatch_repo(&root);
+    let loud: Vec<_> = events.iter().filter(|e| !matches!(e, RepoEvent::StatusChanged { .. })).collect();
+    assert!(loud.is_empty(), "reads produced change events: {loud:?}");
+}
+
 #[test]
 fn remote_repos_clone_update_list_and_remove() {
     use gitlands_lib::remote;

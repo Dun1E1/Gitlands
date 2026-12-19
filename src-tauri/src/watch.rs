@@ -3,6 +3,7 @@
 use crate::config::{DEFAULT_EXCLUDED_DIRS, WATCH_DEBOUNCE_MS};
 use crate::types::RepoEvent;
 use crate::util::to_slash;
+use notify::event::{AccessKind, AccessMode, EventKind};
 use notify::RecursiveMode;
 use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
 use std::collections::{BTreeSet, HashMap};
@@ -63,6 +64,17 @@ impl Classifier {
     }
 }
 
+/// Whether an event can mean the file's content changed. Linux (inotify) also reports files
+/// being opened and read; passing those on would make every rescan (which reads files and
+/// `.git/HEAD`) trigger the next one, forever. A close after writing is a real change.
+pub fn is_change(kind: &EventKind) -> bool {
+    match kind {
+        EventKind::Access(AccessKind::Close(AccessMode::Write)) => true,
+        EventKind::Access(_) => false,
+        _ => true,
+    }
+}
+
 /// Start (or restart) watching a repo root. Events are batched per debounce window.
 pub fn watch_repo(root: &Path, sink: Sink) -> anyhow::Result<()> {
     let key = to_slash(root);
@@ -72,7 +84,7 @@ pub fn watch_repo(root: &Path, sink: Sink) -> anyhow::Result<()> {
         let Ok(events) = res else { return };
         let mut paths = BTreeSet::new();
         let (mut index, mut head) = (false, false);
-        for ev in events {
+        for ev in events.iter().filter(|ev| is_change(&ev.event.kind)) {
             for p in &ev.event.paths {
                 match classifier.classify(p) {
                     Change::Worktree(rel) => {
@@ -106,6 +118,18 @@ pub fn unwatch_repo(root: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_are_not_changes() {
+        use notify::event::{CreateKind, DataChange, ModifyKind};
+        assert!(!is_change(&EventKind::Access(AccessKind::Open(AccessMode::Any))));
+        assert!(!is_change(&EventKind::Access(AccessKind::Close(AccessMode::Read))));
+        assert!(!is_change(&EventKind::Access(AccessKind::Read)));
+        assert!(is_change(&EventKind::Access(AccessKind::Close(AccessMode::Write))));
+        assert!(is_change(&EventKind::Modify(ModifyKind::Data(DataChange::Content))));
+        assert!(is_change(&EventKind::Create(CreateKind::File)));
+        assert!(is_change(&EventKind::Remove(notify::event::RemoveKind::File)));
+    }
 
     #[test]
     fn classifies_paths() {
