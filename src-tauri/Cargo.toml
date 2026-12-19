@@ -1,6 +1,6 @@
 [package]
 name = "gitlands"
-version = "0.3.0"
+version = "0.3.1"
 description = "A desktop Git companion that shows your repository as a cozy, zoomable world map."
 authors = ["Gitlands contributors"]
 edition = "2021"
