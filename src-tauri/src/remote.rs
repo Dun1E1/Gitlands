@@ -276,6 +276,18 @@ pub fn explain_failure(url: &str, stderr: &str) -> String {
              Gitlands uses your own git sign-in: run `git clone {shown}` in a terminal once (or sign in through Git Credential Manager), then try again."
         );
     }
+    if e.contains("filename too long") {
+        return format!(
+            "Downloaded {shown}, but some of its file paths are too long for Windows to write. \
+             Run `git config --global core.longpaths true` in a terminal, then try again."
+        );
+    }
+    if e.contains("checkout failed") {
+        // git's last lines are just "retry with git restore"; the first error says what went wrong.
+        let first = stderr.lines().find(|l| l.trim_start().starts_with("error:") || l.trim_start().starts_with("fatal:"));
+        let why = first.map(|l| format!(" ({})", l.trim())).unwrap_or_default();
+        return format!("Downloaded {shown}, but some of its files couldn't be written to disk{why}.");
+    }
     let detail = stderr.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("unknown error").trim();
     format!("Couldn't download {shown}: {detail}")
 }
@@ -309,7 +321,8 @@ pub fn clone_remote(input: &str, sink: Option<&Sink>) -> Result<String> {
             std::fs::remove_dir_all(&dir).with_context(|| format!("couldn't clear {}", dir.display()))?;
         }
         std::fs::create_dir_all(partial.parent().unwrap())?;
-        let res = run_git(&["clone", "--progress", "--", &spec.url, &partial.to_string_lossy()], None, &spec.url, sink);
+        // core.longpaths: Windows otherwise refuses paths over 260 characters, and the setting stays in the clone's config.
+        let res = run_git(&["clone", "-c", "core.longpaths=true", "--progress", "--", &spec.url, &partial.to_string_lossy()], None, &spec.url, sink);
         if let Err(e) = res {
             let _ = std::fs::remove_dir_all(&partial);
             return Err(e);
@@ -327,6 +340,8 @@ fn update(spec: &RemoteSpec, dir: &Path, sink: Option<&Sink>) -> Result<()> {
     run_git(&["fetch", "--progress", "--prune", "--tags", "--force", "origin"], d, &spec.url, sink)?;
     // The default branch may have changed upstream; this is a no-op network check otherwise.
     let _ = run_git(&["remote", "set-head", "origin", "--auto"], d, &spec.url, None);
+    // Clones made before Gitlands set this would fail to check out long paths on Windows.
+    run_git(&["config", "core.longpaths", "true"], d, &spec.url, None)?;
     // This clone belongs to Gitlands (nobody edits it), so match the remote's default branch exactly.
     let upstream = crate::util::git(dir, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
         .map(|s| s.trim().to_string())
@@ -462,5 +477,10 @@ mod tests {
         assert!(explain_failure("https://t@github.com/o/r", "fatal: Authentication failed for 'https://github.com/o/r/'").contains("private"));
         assert!(!explain_failure("https://t@github.com/o/r", "fatal: Authentication failed").contains("t@"));
         assert!(explain_failure("https://nope.invalid/o/r", "fatal: unable to access 'x': Could not resolve host: nope.invalid").contains("internet"));
+        // Checkout failures: git's last line ("retry with git restore") isn't the reason.
+        let tail = "error: unable to create file src/a.cs: Filename too long\nwarning: Clone succeeded, but checkout failed.\nand retry with 'git restore --source=HEAD :/'";
+        assert!(explain_failure("https://github.com/o/r", tail).contains("too long"));
+        let bad = "error: invalid path 'a/aux:b'\nfatal: unable to checkout working tree\nwarning: Clone succeeded, but checkout failed.";
+        assert!(explain_failure("https://github.com/o/r", bad).contains("(error: invalid path 'a/aux:b')"));
     }
 }
