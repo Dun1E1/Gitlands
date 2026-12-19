@@ -1,5 +1,6 @@
 /** Details + actions for the selected file or folder, with lazy file history. */
 import { BUILDING_LABEL, buildingType, biomeOf, BIOME_LABEL } from "../lib/classify";
+import { PullsSection } from "./Pulls";
 import { authorColor } from "../lib/palette";
 import { nodeId } from "../lib/hash";
 import { useApp } from "../store";
@@ -208,6 +209,7 @@ export function SidePanel() {
         </section>
       )}
       {canView && hasInterior(node.path) && <RoomsSection sel={sel} path={node.path} />}
+      {w.kind === "main" && <PullsSection path={node.path} isDir={node.kind === "dir"} />}
       {w.kind === "main" && <NotesSection path={node.path} isDir={node.kind === "dir"} />}
       {routes && (
         <section className="routes" data-testid="trade-routes">

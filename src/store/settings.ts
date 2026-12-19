@@ -27,6 +27,8 @@ export interface Settings {
   graphics: "auto" | "smooth" | "sharp";
   /** Look for a newer release on launch (desktop app). */
   checkUpdates: boolean;
+  /** Open GitHub pull requests: pins on the files they change (and the 🔀 panel). */
+  pulls: boolean;
   /** The folder tree sidebar on the left. */
   tree: boolean;
   treeWidth: number;
@@ -53,6 +55,7 @@ export const DEFAULT_SETTINGS: Settings = {
   routes: false,
   onboarded: false,
   checkUpdates: true,
+  pulls: true,
   graphics: "auto",
   tree: true,
   treeWidth: 280,

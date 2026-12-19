@@ -1,5 +1,6 @@
 /** Changes list, recent commits feed + villagers, legend, settings. */
 import { useState } from "react";
+import { inEditorHost } from "../lib/host";
 import { BIOME_LABEL, BUILDING_LABEL, BUILDING_TYPES, type Biome } from "../lib/classify";
 import { authorColor, PALETTES } from "../lib/palette";
 import type { StatusEntry } from "../lib/types";
@@ -251,6 +252,55 @@ function GraphicsNote() {
   return <p className="muted small graphics-note">{text}</p>;
 }
 
+/** Pull requests on the map, and how Gitlands signs in to GitHub. */
+function GitHubSettings() {
+  const on = useApp((x) => x.settings.pulls);
+  const update = useApp((x) => x.updateSettings);
+  const github = useApp((x) => x.github);
+  const setToken = useApp((x) => x.setGithubToken);
+  const signIn = useApp((x) => x.githubSignIn);
+  const [token, setDraft] = useState("");
+  const saved = github.source === "settings" && !!github.token;
+  return (
+    <section>
+      <h3>🔀 GitHub</h3>
+      <label className="row">
+        <span>Show open pull requests</span>
+        <input type="checkbox" checked={on} onChange={(e) => update({ pulls: e.target.checked })} data-testid="pulls-toggle" />
+      </label>
+      {on &&
+        (inEditorHost() ? (
+          github.token ? (
+            <p className="muted small">Signed in through VS Code{github.account ? ` as ${github.account}` : ""}.</p>
+          ) : (
+            <button className="btn" onClick={signIn}>
+              Sign in with GitHub
+            </button>
+          )
+        ) : saved ? (
+          <p className="muted small">
+            Using the token you saved.{" "}
+            <button className="link small" onClick={() => setToken(null)}>
+              Forget it
+            </button>
+          </p>
+        ) : (
+          <form
+            className="row col"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (token.trim()) setToken(token.trim());
+              setDraft("");
+            }}
+          >
+            <span>Token (optional; otherwise the GitHub CLI's login or $GITHUB_TOKEN)</span>
+            <input type="password" autoComplete="off" placeholder="github_pat_…" value={token} onChange={(e) => setDraft(e.target.value)} aria-label="GitHub token" />
+          </form>
+        ))}
+    </section>
+  );
+}
+
 export function SettingsPanel() {
   const s = useApp((x) => x.settings);
   const update = useApp((x) => x.updateSettings);
@@ -331,13 +381,17 @@ export function SettingsPanel() {
         </label>
         {row("Activity window (days)", <input type="number" min={1} max={3650} value={s.heatDays} onChange={(e) => update({ heatDays: Math.max(1, Number(e.target.value) || 30) })} />)}
       </section>
-      <section>
-        <h3>Editor</h3>
-        <label className="row col">
-          <span>Command (placeholders {"{file}"} {"{line}"}; empty = $VISUAL / $EDITOR / VS Code)</span>
-          <input placeholder="code -g {file}:{line}" value={s.editorCommand} onChange={(e) => update({ editorCommand: e.target.value })} />
-        </label>
-      </section>
+      {/* In VS Code, files open in VS Code itself. */}
+      {!inEditorHost() && (
+        <section>
+          <h3>Editor</h3>
+          <label className="row col">
+            <span>Command (placeholders {"{file}"} {"{line}"}; empty = $VISUAL / $EDITOR / VS Code)</span>
+            <input placeholder="code -g {file}:{line}" value={s.editorCommand} onChange={(e) => update({ editorCommand: e.target.value })} />
+          </label>
+        </section>
+      )}
+      <GitHubSettings />
       <UpdateSettings />
       <section>
         <button className="link small" onClick={() => update({ onboarded: false })}>

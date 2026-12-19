@@ -9,9 +9,18 @@
 export type ToHost =
   | { type: "open"; root: string; path: string; line?: number }
   | { type: "reveal"; root: string; path: string }
+  /** Show a file's changes in the editor's own diff view (staged: index vs HEAD; else working tree vs index). */
+  | { type: "diff"; root: string; path: string; staged: boolean; status: string }
+  /** Open a web page in the user's browser (iframes in a webview can't). */
+  | { type: "openUrl"; url: string }
+  /** Ask the editor to sign in to GitHub (VS Code shows its own sign-in). */
+  | { type: "githubSignIn" }
   | { type: "ready" };
 
-export type FromHost = { type: "focus"; file: string };
+export type FromHost =
+  | { type: "focus"; file: string }
+  /** The editor's GitHub sign-in (null: signed out). */
+  | { type: "github"; token: string | null; account: string | null };
 
 export function hostName(): string | null {
   if (typeof window === "undefined" || window.parent === window) return null;

@@ -3,10 +3,11 @@
  * fixture (A/B/notes.md, A/C/E/e.ts, A/C/D/F/f.ts).
  */
 import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PORT, E2E_REPO } from "./env";
+import { E2E_GITHUB_PORT, E2E_PORT, E2E_REPO } from "./env";
 
 type Label = { text: string; path: string; cls: string };
 
@@ -474,5 +475,85 @@ test("Markdown files open as a rendered preview, with working links and images",
   } finally {
     rmSync(guide, { force: true });
     rmSync(image, { force: true });
+  }
+});
+
+test("open pull requests show on the map, with their review and checks", async ({ page }) => {
+  // A stand-in for GitHub's GraphQL API, with one PR changing two files.
+  const asked: Array<{ auth?: string; body: string }> = [];
+  const github = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      asked.push({ auth: req.headers.authorization, body });
+      res.setHeader("content-type", "application/json");
+      if (req.method !== "POST" || req.url !== "/graphql") {
+        res.statusCode = 404;
+        return res.end(JSON.stringify({ message: "Not Found" }));
+      }
+      const files = [
+        { path: "A/C/E/e.ts", additions: 3, deletions: 1, changeType: "MODIFIED" },
+        { path: "A/C/D/F/f.ts", additions: 5, deletions: 0, changeType: "MODIFIED" },
+      ];
+      const pr = {
+        number: 7,
+        title: "Teach e and f to wave",
+        url: "https://github.com/acme/sketch/pull/7",
+        isDraft: false,
+        author: { login: "octo" },
+        baseRefName: "main",
+        headRefName: "wave",
+        updatedAt: new Date().toISOString(),
+        additions: 8,
+        deletions: 1,
+        changedFiles: 2,
+        reviewDecision: "APPROVED",
+        commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] },
+        files: { nodes: files },
+      };
+      res.end(JSON.stringify({ data: { repository: { pullRequests: { nodes: [pr] } } } }));
+    });
+  });
+  await new Promise<void>((resolve) => github.listen(E2E_GITHUB_PORT, "127.0.0.1", resolve));
+  const git = (...args: string[]) => execFileSync("git", ["-C", E2E_REPO, ...args]);
+  git("remote", "add", "origin", "https://github.com/acme/sketch.git");
+  try {
+    await openApp(page);
+    await page.evaluate(() => (window as any).__gitlands.store.getState().loadPulls({ force: true }));
+    const open = page.getByTestId("open-pulls");
+    await expect(open).toHaveText("🔀 1");
+    expect(asked[0]?.auth).toBe("Bearer e2e-token");
+    expect(asked[0]?.body).toContain("acme");
+
+    await open.click();
+    const panel = page.getByTestId("pulls-panel");
+    const row = panel.getByTestId("pull");
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("#7 Teach e and f to wave");
+    await expect(row).toContainText("Approved");
+    await expect(row).toContainText("Checks failed");
+    await expect(panel).toContainText("acme/sketch");
+
+    // Picking it pins its files (#7) and flies to the folder holding them.
+    await row.locator(".pull-main").click();
+    await expect.poll(() => page.evaluate(() => (window as any).__gitlands.store.getState().pullFocus)).toBe(7);
+    await settled(page);
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__gitlands.pullPins.pins.map((p: { label: string }) => p.label)))
+      .toContain("#7");
+
+    // The side panel of a changed file lists the PR.
+    const e = await idOf(page, "A/C/E/e.ts");
+    await page.evaluate((id) => (window as any).__gitlands.store.getState().select({ world: "main", id }), e);
+    await expect(page.getByTestId("pulls-section")).toContainText("#7");
+
+    // Turned off in Settings: no button, no pins.
+    await page.evaluate(() => (window as any).__gitlands.store.getState().updateSettings({ pulls: false }));
+    await expect(open).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as any).__gitlands.pullPins.pins.length)).toBe(0);
+  } finally {
+    await page.evaluate(() => (window as any).__gitlands?.store.getState().updateSettings({ pulls: true })).catch(() => {});
+    git("remote", "remove", "origin");
+    github.close();
   }
 });

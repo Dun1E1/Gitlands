@@ -1,5 +1,6 @@
 /** App state (zustand). Geometry lives in the layout client; camera pose in the rig. */
 import { create } from "zustand";
+import { commonDir, PULLS_REFRESH_MS } from "../lib/pulls";
 import { inEditorHost, onHostMessage, postToHost, repoRelative } from "../lib/host";
 import { isMarkdown } from "../lib/markdown";
 import { HISTORY, INTERIOR, LOD, WATCH, WORLD } from "../config";
@@ -13,6 +14,7 @@ import { nodeId } from "../lib/hash";
 import { newNote } from "../lib/notes";
 import { autoTour, parseTourFile, type Tour } from "../lib/tours";
 import type {
+  PullRequests,
   FileSymbols,
   CommitInfo,
   CompareResult,
@@ -55,7 +57,7 @@ export interface Sel {
   id: string;
 }
 
-export type Panel = "none" | "changes" | "commits" | "settings" | "legend" | "notes";
+export type Panel = "none" | "changes" | "commits" | "settings" | "legend" | "notes" | "pulls";
 
 export interface AppState {
   backend: Backend | null;
@@ -105,6 +107,12 @@ export interface AppState {
   viewer: { path: string; tab: "code" | "diff" | "preview"; staged: boolean; lines?: [number, number] } | null;
   /** Notes pinned to files and folders, and whether they're kept in the repo (shared). */
   notes: Note[];
+  /** Open GitHub pull requests (see lib/pulls.ts), refreshed every couple of minutes. */
+  pulls: { data: PullRequests | null; loading: boolean; error: string | null; at: number };
+  /** The PR shown on the map (its files pinned, the camera on them). */
+  pullFocus: number | null;
+  /** A GitHub sign-in from VS Code, or pasted in Settings (desktop); null: $GITHUB_TOKEN or `gh`. */
+  github: { token: string | null; account: string | null; source: "editor" | "settings" | null };
   notesShared: boolean;
   /** git's user.name, signed on new notes. */
   notesAuthor: string | null;
@@ -141,6 +149,13 @@ export interface AppState {
   openViewer(path: string, opts?: { tab?: "code" | "diff" | "preview"; staged?: boolean; lines?: [number, number] }): void;
   closeViewer(): void;
   loadNotes(): Promise<void>;
+  loadPulls(opts?: { force?: boolean }): Promise<void>;
+  /** Show a PR on the map (null: stop). Loads its files if needed and flies to them. */
+  focusPull(n: number | null): Promise<void>;
+  /** Use a pasted GitHub token (desktop; null forgets it). */
+  setGithubToken(token: string | null): void;
+  /** Sign in through the editor (VS Code). */
+  githubSignIn(): void;
   addNote(path: string, text: string): Promise<void>;
   updateNote(id: string, text: string): Promise<void>;
   deleteNote(id: string): Promise<void>;
@@ -177,6 +192,26 @@ export interface AppState {
 
 const snapshotCache = new Map<string, RepoSnapshot>();
 let unlistenHost: (() => void) | null = null;
+let pullsSeq = 0;
+let pullsTimer: ReturnType<typeof setInterval> | null = null;
+
+const GITHUB_TOKEN_KEY = "gitlands.github.token";
+function loadGithubToken(): string | null {
+  try {
+    return (typeof localStorage !== "undefined" && localStorage.getItem(GITHUB_TOKEN_KEY)) || null;
+  } catch {
+    return null;
+  }
+}
+function saveGithubToken(t: string | null) {
+  try {
+    if (t) localStorage.setItem(GITHUB_TOKEN_KEY, t);
+    else localStorage.removeItem(GITHUB_TOKEN_KEY);
+  } catch {
+    /* private mode */
+  }
+}
+
 let statusTimer: ReturnType<typeof setTimeout> | null = null;
 let rescanTimer: ReturnType<typeof setTimeout> | null = null;
 let seedsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -331,6 +366,9 @@ export const useApp = create<AppState>((set, get) => {
     tour: null,
     viewer: null,
     notes: [],
+    pulls: { data: null, loading: false, error: null, at: 0 },
+    pullFocus: null,
+    github: { token: loadGithubToken(), account: null, source: loadGithubToken() ? "settings" : null },
     notesShared: false,
     notesAuthor: null,
     interior: null,
@@ -345,9 +383,22 @@ export const useApp = create<AppState>((set, get) => {
       rig.setFlat(get().settings.flat);
       unlisten?.();
       unlisten = backend.onEvent(handleEvent);
+      // Pull requests: refreshed while the window is in view, and when it comes back into view.
+      if (pullsTimer) clearInterval(pullsTimer);
+      pullsTimer = setInterval(() => document.visibilityState === "visible" && void get().loadPulls(), PULLS_REFRESH_MS);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && Date.now() - get().pulls.at > PULLS_REFRESH_MS) void get().loadPulls();
+      });
       if (inEditorHost()) {
         unlistenHost?.();
-        unlistenHost = onHostMessage((m) => m.type === "focus" && void get().followFile(m.file));
+        unlistenHost = onHostMessage((m) => {
+          if (m.type === "focus") void get().followFile(m.file);
+          else if (m.type === "github") {
+            const was = get().github.token;
+            set({ github: { token: m.token, account: m.account, source: m.token ? "editor" : null } });
+            if (m.token !== was) void get().loadPulls({ force: true });
+          }
+        });
         postToHost({ type: "ready" });
       }
       void get().loadRemotes();
@@ -406,6 +457,8 @@ export const useApp = create<AppState>((set, get) => {
         // What's staged vs not (the snapshot only carries one status per file).
         void get().refreshStatus();
         void get().loadNotes();
+        set({ pulls: { data: null, loading: false, error: null, at: 0 }, pullFocus: null });
+        void get().loadPulls();
         for (const w of [...layoutClient().worlds.keys()]) if (w !== "main") layoutClient().drop(w);
         const seeds = await backend.loadLayoutCache(snap.root).catch(() => null);
         layoutClient().init("main", buildLayoutTree(snap), settings.algo, seeds, LOD.eagerDepth);
@@ -563,6 +616,13 @@ export const useApp = create<AppState>((set, get) => {
       const staged = opts.staged ?? (!!entry && entry.staged && !entry.unstaged);
       // Markdown opens rendered, unless asked for its code (or lines of it).
       const tab = opts.tab ?? (isMarkdown(path) && !opts.lines ? "preview" : "code");
+      // In VS Code, changes open in its own diff editor (unless the map shows a past commit).
+      const root = get().root;
+      if (tab === "diff" && entry && root && inEditorHost() && currentRev(get()) === undefined) {
+        postToHost({ type: "diff", root, path, staged, status: entry.status });
+        if (get().viewer) set({ viewer: null });
+        return;
+      }
       set({ viewer: { path, tab, staged, lines: opts.lines } });
     },
 
@@ -875,6 +935,7 @@ export const useApp = create<AppState>((set, get) => {
 
     setPanel(p) {
       set((s) => ({ panel: s.panel === p ? "none" : p }));
+      if (get().panel === "pulls") void get().loadPulls();
     },
 
     setSearchOpen(open) {
@@ -893,6 +954,8 @@ export const useApp = create<AppState>((set, get) => {
       if (relayout && get().root) void get().openRepo(get().root!, { push: false });
       if (prev.heatDays !== settings.heatDays) void get().loadHistory();
       if (settings.routes && !prev.routes) void get().ensureDeps();
+      if (settings.pulls && !prev.pulls) void get().loadPulls({ force: true });
+      if (!settings.pulls && prev.pulls) set({ pullFocus: null });
     },
 
     async openInEditor(path, line) {
@@ -914,6 +977,70 @@ export const useApp = create<AppState>((set, get) => {
       const main = worlds.find((w) => w.kind === "main");
       const node = path && main ? Object.values(main.snapshot.nodes).find((n) => n.path === path) : undefined;
       if (node && get().selection?.id !== node.id) await get().flyTo({ world: "main", id: node.id });
+    },
+
+    async loadPulls(opts = {}) {
+      const { backend, root, settings, panel, github } = get();
+      if (!backend || !root) return;
+      if (!settings.pulls && panel !== "pulls") return;
+      if (!opts.force && Date.now() - get().pulls.at < 15_000) return;
+      const seq = ++pullsSeq;
+      set((s) => ({ pulls: { ...s.pulls, loading: true } }));
+      try {
+        const data = await backend.getPullRequests(root, github.token ?? undefined);
+        if (seq !== pullsSeq || get().root !== root) return;
+        // Keep files already fetched one PR at a time (signed out, the list comes without them).
+        const old = new Map((get().pulls.data?.pulls ?? []).map((p) => [p.number, p]));
+        for (const p of data.pulls) if (!p.files) p.files = old.get(p.number)?.files ?? null;
+        set({ pulls: { data, loading: false, error: null, at: Date.now() } });
+        const focus = get().pullFocus;
+        if (focus !== null && !data.pulls.some((p) => p.number === focus)) set({ pullFocus: null });
+      } catch (e) {
+        if (seq !== pullsSeq) return;
+        set((s) => ({ pulls: { ...s.pulls, loading: false, error: String(e).replace(/^Error: /, ""), at: Date.now() } }));
+      }
+    },
+
+    async focusPull(n) {
+      if (n === null || get().pullFocus === n) {
+        set({ pullFocus: null });
+        return;
+      }
+      set({ pullFocus: n });
+      const { backend, root, github } = get();
+      let pr = get().pulls.data?.pulls.find((p) => p.number === n);
+      if (!pr || !backend || !root) return;
+      if (!pr.files) {
+        try {
+          const files = await backend.getPullFiles(root, n, github.token ?? undefined);
+          set((s) => ({
+            pulls: { ...s.pulls, data: s.pulls.data && { ...s.pulls.data, pulls: s.pulls.data.pulls.map((p) => (p.number === n ? { ...p, files } : p)) } },
+          }));
+          pr = { ...pr, files };
+        } catch (e) {
+          set({ error: `Couldn't load the files of #${n}: ${String(e).replace(/^Error: /, "")}` });
+          return;
+        }
+      }
+      if (get().pullFocus !== n) return;
+      // Frame the folder holding all its files that are on the map.
+      const main = mainWorld();
+      const present = (pr.files ?? []).map((f) => f.path).filter((p) => main?.snapshot.nodes[nodeId(p)]);
+      if (!present.length) return;
+      const dir = present.length === 1 ? present[0] : commonDir(present);
+      if (dir === "") get().flyHome();
+      else void get().flyTo({ world: "main", id: nodeId(dir) }, { select: false });
+    },
+
+    setGithubToken(token) {
+      const t = token?.trim() || null;
+      saveGithubToken(t);
+      set({ github: { token: t, account: null, source: t ? "settings" : null } });
+      void get().loadPulls({ force: true });
+    },
+
+    githubSignIn() {
+      if (inEditorHost()) postToHost({ type: "githubSignIn" });
     },
 
     async reveal(path) {

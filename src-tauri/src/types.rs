@@ -410,3 +410,82 @@ pub struct FileSymbols {
     pub lines: u32,
     pub symbols: Vec<CodeSymbol>,
 }
+
+/// The GitHub repository a local repo belongs to (from its `origin` remote).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct GitHubRepo {
+    pub owner: String,
+    pub name: String,
+    /// https://github.com/owner/name
+    pub url: String,
+}
+
+/// Where a pull request's reviews stand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum PullReview {
+    Approved,
+    ChangesRequested,
+    ReviewRequired,
+}
+
+/// The combined result of a pull request's CI checks on its latest commit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum PullChecks {
+    Success,
+    Failure,
+    Pending,
+}
+
+/// A file a pull request changes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PullFile {
+    pub path: String,
+    pub additions: u32,
+    pub deletions: u32,
+    /// "added" | "modified" | "removed" | "renamed" (and GitHub's other kinds, lowercased)
+    pub change: String,
+}
+
+/// An open pull request. Review, checks and sizes need a GitHub sign-in (None without one).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PullRequest {
+    pub number: u32,
+    pub title: String,
+    pub author: Option<String>,
+    pub url: String,
+    pub draft: bool,
+    /// Branch it merges into, and the branch it comes from.
+    pub base: String,
+    pub head: String,
+    pub updated_at: String,
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
+    pub changed_files: Option<u32>,
+    pub review: Option<PullReview>,
+    pub checks: Option<PullChecks>,
+    /// The files it changes (up to 100). None when not loaded yet (signed out: fetched one PR at a time).
+    pub files: Option<Vec<PullFile>>,
+}
+
+/// The open pull requests of the repo's GitHub repository.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PullRequests {
+    /// None: the repo has no GitHub remote.
+    pub repo: Option<GitHubRepo>,
+    pub pulls: Vec<PullRequest>,
+    /// How we're signed in to GitHub: "token" (given by the app or editor), "env" ($GITHUB_TOKEN),
+    /// "gh" (the GitHub CLI), or None (signed out: public repos only, fewer details).
+    pub signed_in: Option<String>,
+}

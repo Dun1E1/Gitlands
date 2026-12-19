@@ -7,6 +7,7 @@ pub mod cli;
 #[cfg(feature = "gui")]
 pub mod commands;
 pub mod config;
+pub mod github;
 pub mod notes;
 pub mod remote;
 pub mod repo;
@@ -75,6 +76,8 @@ pub fn run(launch_path: Option<String>) {
             commands::read_image,
             commands::load_notes,
             commands::save_notes,
+            commands::get_pull_requests,
+            commands::get_pull_files,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Gitlands");

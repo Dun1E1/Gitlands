@@ -1,4 +1,5 @@
 import { currentRemote, useApp } from "../store";
+import { inEditorHost } from "../lib/host";
 import { dirIdOf } from "../world/colors";
 import { viewState } from "../world/viewState";
 import { useFrameValue } from "./hooks";
@@ -62,12 +63,13 @@ export function TopBar() {
           📂 Open
         </button>
       )}
-      {main && (
+      {/* In VS Code the window's folder is the repository; opening others belongs to the desktop app. */}
+      {main && !inEditorHost() && (
         <button className="btn ghost" onClick={() => s.setRemoteOpen(true)} title="Open a repository from the web (GitHub, GitLab, …)" data-testid="open-remote">
           🌐 Open URL
         </button>
       )}
-      {remote && (
+      {remote && !inEditorHost() && (
         <button
           className="btn remote-chip"
           onClick={() => void s.openRemote(remote.url)}
@@ -130,6 +132,16 @@ export function TopBar() {
           <button className={`btn ${s.panel === "notes" ? "on" : ""}`} onClick={() => s.setPanel("notes")} title="Notes pinned to the map" data-testid="open-notes">
             📌{s.notes.length > 0 ? ` ${s.notes.length}` : ""}
           </button>
+          {s.settings.pulls && (
+            <button
+              className={`btn ${s.panel === "pulls" ? "on" : ""}`}
+              onClick={() => s.setPanel("pulls")}
+              title="GitHub pull requests"
+              data-testid="open-pulls"
+            >
+              🔀{s.pulls.data?.pulls.length ? ` ${s.pulls.data.pulls.length}` : ""}
+            </button>
+          )}
           <button className={`btn ${s.panel === "legend" ? "on" : ""}`} onClick={() => s.setPanel("legend")} title="Legend">
             ?
           </button>

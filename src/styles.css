@@ -1793,3 +1793,120 @@ kbd {
   background: #fffbe6;
   pointer-events: auto;
 }
+
+/* GitHub pull requests: the 🔀 panel, the side panel section, and pins on the map */
+.pulls {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pull {
+  border: 1px solid var(--line);
+  border-left: 4px solid #8250df;
+  border-radius: 10px;
+  padding: 6px 8px;
+  background: var(--card);
+}
+.pull.on {
+  background: #f5efff;
+  border-color: #8250df;
+}
+.pull-main {
+  all: unset;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  cursor: pointer;
+}
+.pull-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pull-title {
+  font-weight: 700;
+  line-height: 1.3;
+}
+.pull-title b {
+  color: #8250df;
+}
+.pull-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: 12px;
+}
+.pull-meta .badge {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 7px;
+  background: #fff;
+  font-size: 11.5px;
+}
+.pull-meta .badge.draft {
+  color: var(--ink-soft);
+  border-style: dashed;
+}
+.pull-meta .plus {
+  color: #1a7f37;
+}
+.pull-meta .minus {
+  color: #cf222e;
+}
+.pulls-signin {
+  margin: 4px 0 10px;
+}
+.pulls-signin p {
+  margin: 0 0 6px;
+}
+.error-note {
+  background: #fff1ef;
+  border: 1px solid #f3c2b8;
+  color: #8a2e1c;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.pulls-section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.pulls-section .link.on {
+  font-weight: 700;
+  color: #8250df;
+}
+.pr-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 3px 6px 4px;
+  background: #f5efff;
+  border: 2px solid #8250df;
+  border-radius: 999px 999px 999px 2px;
+  box-shadow: 0 2px 6px rgba(60, 30, 90, 0.25);
+  color: #4b2a85;
+  z-index: 2;
+}
+.pr-pin.focus {
+  background: #8250df;
+  color: #fff;
+}
+.pr-pin:hover,
+.pr-pin.on {
+  border-color: var(--accent);
+  z-index: 3;
+}

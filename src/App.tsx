@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { PullsPanel } from "./ui/Pulls";
 import { layoutClient } from "./layout/client";
 import { useApp } from "./store";
 import { FileTree } from "./ui/FileTree";
@@ -18,6 +19,7 @@ import { checkForUpdate } from "./lib/updater";
 import { interiorView } from "./world/Interior";
 import { quality } from "./world/Quality";
 import { pinStats } from "./world/NotePins";
+import { pullPinStats } from "./world/PullPins";
 import { ToursMenu, TourGuide } from "./ui/Tour";
 import { FileViewer } from "./ui/FileViewer";
 import { NotesPanel } from "./ui/Notes";
@@ -42,6 +44,7 @@ window.__gitlands = {
   routes: routeStats,
   tour: tourView,
   pins: pinStats,
+  pullPins: pullPinStats,
   interior: interiorView,
   quality,
   labels: () => [...document.querySelectorAll<HTMLElement>(".labels .label")].filter((e) => e.style.display !== "none").map((e) => ({ text: e.dataset.label, path: e.dataset.path, cls: e.className })),
@@ -76,6 +79,7 @@ export default function App() {
           {panel === "legend" && <LegendPanel />}
           {panel === "settings" && <SettingsPanel />}
           {panel === "notes" && <NotesPanel />}
+          {panel === "pulls" && <PullsPanel />}
           <SidePanel />
           {hasRepo && <ToursMenu />}
           {hasRepo && <TourGuide />}

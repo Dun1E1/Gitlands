@@ -25,17 +25,20 @@ export function notesAt(notes: Note[], path: string, isDir: boolean): { here: No
   return { here, inside };
 }
 
-export interface PinGroup {
+export interface PinGroup<T extends { path: string } = Note> {
   /** Where the pin stands: the noted building/region, or the closed region that holds it. */
   end: RouteEnd;
-  notes: Note[];
+  notes: T[];
   /** Every note is on the pinned place itself (not on something hidden inside it). */
   exact: boolean;
 }
 
-/** One pin per visible place, collecting the notes on it and on anything not shown inside it. */
-export function pinGroups(notes: Note[], ctx: RouteContext): PinGroup[] {
-  const groups = new Map<string, PinGroup>();
+/**
+ * One pin per visible place, collecting the notes on it and on anything not shown inside it.
+ * Works for anything with a path (pull request pins too).
+ */
+export function pinGroups<T extends { path: string }>(notes: T[], ctx: RouteContext): PinGroup<T>[] {
+  const groups = new Map<string, PinGroup<T>>();
   for (const n of notes) {
     const id = idOf(n.path);
     const end = endpointFor(ctx, id);

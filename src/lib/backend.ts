@@ -5,6 +5,8 @@
  */
 import { apiToken } from "./host";
 import type {
+  PullFile,
+  PullRequests,
   CommitInfo,
   CompareResult,
   DepGraph,
@@ -63,6 +65,9 @@ export interface Backend {
   /** A repo image as a data: URL (Markdown previews). */
   readImage(root: string, path: string, rev?: string): Promise<string>;
   loadNotes(root: string): Promise<NotesFile>;
+  /** Open GitHub pull requests; `token` = a GitHub sign-in to use (else $GITHUB_TOKEN or `gh`'s). */
+  getPullRequests(root: string, token?: string): Promise<PullRequests>;
+  getPullFiles(root: string, number: number, token?: string): Promise<PullFile[]>;
   saveNotes(root: string, notes: Note[], shared: boolean): Promise<void>;
   /** Pick a folder (desktop only; HTTP mode returns null). */
   pickFolder(): Promise<string | null>;
@@ -105,6 +110,8 @@ function makeBackend(kind: Backend["kind"], call: Call, onEvent: Backend["onEven
     getSymbols: (root, path, rev) => c("get_symbols", { root, path, rev }),
     readImage: (root, path, rev) => c("read_image", { root, path, rev }),
     loadNotes: (root) => c("load_notes", { root }),
+    getPullRequests: (root, token) => c("get_pull_requests", { root, token }),
+    getPullFiles: (root, number, token) => c("get_pull_files", { root, number, token }),
     saveNotes: (root, notes, shared) => c("save_notes", { root, notes, shared }),
     pickFolder,
     onEvent,

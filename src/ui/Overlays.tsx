@@ -1,4 +1,5 @@
 import { useApp } from "../store";
+import { inEditorHost } from "../lib/host";
 import { routeStats } from "../world/routes";
 import { useFrameValue } from "./hooks";
 import { CloneToast, RemoteForm } from "./OpenRemote";
@@ -63,7 +64,9 @@ export function Welcome() {
         <div className="big">🗺️</div>
         <h1>Gitlands</h1>
         <p>Your Git repository as a cozy, zoomable world map.</p>
-        {backend?.kind === "tauri" ? (
+        {inEditorHost() ? (
+          <p className="muted">This folder isn't inside a Git repository. Open a folder that is, then run “Gitlands: Open Map” again.</p>
+        ) : backend?.kind === "tauri" ? (
           <button className="btn primary big-btn" onClick={() => void pick()}>
             📂 Open a repository
           </button>

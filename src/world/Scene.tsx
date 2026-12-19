@@ -11,6 +11,7 @@ import { FrameDriver } from "./FrameDriver";
 import { Labels } from "./Labels";
 import { Quality, useAntialias } from "./Quality";
 import { NotePins } from "./NotePins";
+import { PullPins } from "./PullPins";
 import { TourBus } from "./TourBus";
 import { Routes } from "./TradeRoutes";
 import { Sea } from "./Sea";
@@ -56,6 +57,7 @@ export function Scene() {
         <Controls />
         <Labels container={overlay} />
         <NotePins container={overlay} />
+        <PullPins container={overlay} />
       </Canvas>
       <div className="overlay" ref={setOverlay} />
     </div>

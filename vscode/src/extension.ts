@@ -13,7 +13,26 @@ import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 
-type FromMap = { type: "ready" } | { type: "open"; root: string; path: string; line?: number } | { type: "reveal"; root: string; path: string };
+type FromMap =
+  | { type: "ready" }
+  | { type: "open"; root: string; path: string; line?: number }
+  | { type: "reveal"; root: string; path: string }
+  | { type: "diff"; root: string; path: string; staged: boolean; status: string }
+  | { type: "openUrl"; url: string }
+  | { type: "githubSignIn" };
+
+/** Read access to private repositories too, for their pull requests. */
+const GITHUB_SCOPES = ["repo"];
+
+/** The bit of VS Code's built-in Git extension API we use: URIs for a file's HEAD and index versions. */
+interface GitApi {
+  toGitUri(uri: vscode.Uri, ref: string): vscode.Uri;
+}
+
+function gitApi(): GitApi | undefined {
+  const ext = vscode.extensions.getExtension<{ getAPI(v: 1): GitApi }>("vscode.git");
+  return ext?.isActive ? ext.exports.getAPI(1) : undefined;
+}
 
 let log: vscode.OutputChannel;
 let map: MapPanel | undefined;
@@ -112,6 +131,10 @@ class MapPanel {
   ) {
     panel.onDidDispose(() => this.dispose());
     panel.webview.onDidReceiveMessage((m: FromMap) => this.onMessage(m));
+    const sessions = vscode.authentication.onDidChangeSessions((e) => {
+      if (e.provider.id === "github" && this.ready) void this.sendGithub(false);
+    });
+    panel.onDidDispose(() => sessions.dispose());
     proc.on("exit", () => {
       if (!this.disposed) void vscode.window.showWarningMessage("The Gitlands server stopped. Run “Gitlands: Open Map” to start it again.");
     });
@@ -167,6 +190,12 @@ class MapPanel {
       const file = this.pending ?? vscode.window.activeTextEditor?.document.uri.fsPath;
       this.pending = undefined;
       if (file) void this.panel.webview.postMessage({ type: "focus", file });
+      await this.sendGithub(false);
+    } else if (m.type === "githubSignIn") {
+      await this.sendGithub(true);
+    } else if (m.type === "openUrl") {
+      const uri = vscode.Uri.parse(m.url);
+      if (["http", "https", "mailto"].includes(uri.scheme)) await vscode.env.openExternal(uri);
     } else if (m.type === "open") {
       const uri = vscode.Uri.file(join(m.root, m.path));
       const line = m.line ? Math.max(0, m.line - 1) : 0;
@@ -175,7 +204,53 @@ class MapPanel {
       await vscode.window.showTextDocument(uri, { viewColumn: column, selection: new vscode.Range(line, 0, line, 0), preview: true });
     } else if (m.type === "reveal") {
       await vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(join(m.root, m.path)));
+    } else if (m.type === "diff") {
+      await this.showDiff(m);
     }
+  }
+
+  /**
+   * Hand the map VS Code's GitHub sign-in, for pull requests: silently if already signed in, or
+   * asking the user when they pressed "Sign in with GitHub".
+   */
+  private async sendGithub(ask: boolean) {
+    let session: vscode.AuthenticationSession | undefined;
+    try {
+      session = await vscode.authentication.getSession("github", GITHUB_SCOPES, ask ? { createIfNone: true } : { silent: true });
+    } catch (e) {
+      if (ask) void vscode.window.showWarningMessage(`Gitlands: GitHub sign-in failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (this.disposed) return;
+    void this.panel.webview.postMessage({ type: "github", token: session?.accessToken ?? null, account: session?.account.label ?? null });
+  }
+
+  /** A file's changes in VS Code's diff editor, like clicking it in the Source Control view. */
+  private async showDiff(m: Extract<FromMap, { type: "diff" }>) {
+    const file = vscode.Uri.file(join(m.root, m.path));
+    const column = this.panel.viewColumn === vscode.ViewColumn.One ? vscode.ViewColumn.Two : vscode.ViewColumn.One;
+    const options: vscode.TextDocumentShowOptions = { viewColumn: column, preview: true };
+    const name = m.path.slice(m.path.lastIndexOf("/") + 1);
+    const git = gitApi();
+    if (!git) {
+      // The Git extension is off: VS Code's own command still shows the change.
+      await vscode.commands.executeCommand("git.openChange", file);
+      return;
+    }
+    // New files have nothing to compare with, and conflicts are resolved in the file itself.
+    if ((m.status === "untracked" && !m.staged) || m.status === "conflicted") {
+      await vscode.window.showTextDocument(file, options);
+      return;
+    }
+    // "~" is the index (staged) version, as in the Source Control view.
+    const [left, right, side] = m.staged
+      ? [git.toGitUri(file, "HEAD"), git.toGitUri(file, "~"), "Index"]
+      : [git.toGitUri(file, "~"), file, "Working Tree"];
+    if (m.status === "deleted") {
+      // Gone from the other side: show what it was.
+      await vscode.window.showTextDocument(left, options);
+      return;
+    }
+    await vscode.commands.executeCommand("vscode.diff", left, right, `${name} (${side})`, options);
   }
 
   dispose() {

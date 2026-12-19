@@ -170,3 +170,13 @@ pub async fn get_dependencies(root: String, options: Option<ScanOptions>) -> R<D
 pub fn get_launch_args() -> LaunchArgs {
     api::launch_args()
 }
+
+#[tauri::command]
+pub async fn get_pull_requests(root: String, token: Option<String>) -> R<PullRequests> {
+    blocking(move || api::get_pull_requests(&root, token)).await
+}
+
+#[tauri::command]
+pub async fn get_pull_files(root: String, number: u32, token: Option<String>) -> R<Vec<PullFile>> {
+    blocking(move || api::get_pull_files(&root, number, token)).await
+}

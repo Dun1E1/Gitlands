@@ -5,6 +5,7 @@
  * of the repo to this viewer.
  */
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
+import { openExternal } from "../lib/external";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
@@ -22,17 +23,6 @@ const schema = {
     img: [...(defaultSchema.attributes?.img ?? []), "width", "height", "align"],
   },
 };
-
-function isTauri() {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
-
-async function openExternal(url: string) {
-  if (isTauri()) {
-    const { openUrl } = await import("@tauri-apps/plugin-opener");
-    await openUrl(url);
-  } else window.open(url, "_blank", "noopener");
-}
 
 function safeDecode(s: string) {
   try {

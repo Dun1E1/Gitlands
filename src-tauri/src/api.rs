@@ -249,6 +249,16 @@ pub fn reveal_in_file_manager(root: &str, path: &str) -> Result<()> {
     Ok(())
 }
 
+/// The open pull requests of the repo's GitHub repository (see `github.rs`).
+pub fn get_pull_requests(root: &str, token: Option<String>) -> Result<PullRequests> {
+    crate::github::get_pull_requests(Path::new(root), token)
+}
+
+/// The files of one pull request.
+pub fn get_pull_files(root: &str, number: u32, token: Option<String>) -> Result<Vec<PullFile>> {
+    crate::github::get_pull_files(Path::new(root), number, token)
+}
+
 // ---------------------------------------------------------------------------------------
 // Generic dispatch (HTTP serve mode).
 
@@ -272,6 +282,8 @@ struct Args {
     rev: Option<String>,
     notes: Option<Vec<Note>>,
     shared: Option<bool>,
+    token: Option<String>,
+    number: Option<u32>,
 }
 
 fn req<T>(v: Option<T>, name: &str) -> Result<T> {
@@ -315,6 +327,8 @@ pub fn dispatch(cmd: &str, args: Value) -> Result<Value> {
         "get_symbols" => json!(get_symbols(&root()?, &req(a.path.clone(), "path")?, a.rev.clone())?),
         "read_image" => json!(read_image(&root()?, &req(a.path.clone(), "path")?, a.rev.clone())?),
         "load_notes" => json!(load_notes(&root()?)?),
+        "get_pull_requests" => json!(get_pull_requests(&root()?, a.token.clone())?),
+        "get_pull_files" => json!(get_pull_files(&root()?, req(a.number, "number")?, a.token.clone())?),
         "save_notes" => json!(save_notes(&root()?, req(a.notes.clone(), "notes")?, a.shared.unwrap_or(false))?),
         "read_tour_file" => json!(read_tour_file(&root()?)?),
         "get_dependencies" => json!(get_dependencies(&root()?, a.options.clone())?),

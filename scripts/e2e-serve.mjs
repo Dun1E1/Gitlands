@@ -3,7 +3,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { E2E_PORT, E2E_REPO } from "../e2e/env.ts";
+import { E2E_GITHUB_PORT, E2E_PORT, E2E_REPO } from "../e2e/env.ts";
 import { findBash } from "./run-bash.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -18,7 +18,8 @@ cpSync(fixture, E2E_REPO, { recursive: true });
 // otherwise change where things land, and with it which labels show.
 const cache = join(E2E_REPO, "..", "cache");
 rmSync(cache, { recursive: true, force: true });
-const env = { ...process.env, GITLANDS_CACHE_DIR: cache };
+// GitHub is a local stand-in, signed in with a dummy token (never the real GitHub CLI login).
+const env = { ...process.env, GITLANDS_CACHE_DIR: cache, GITLANDS_GITHUB_API: `http://127.0.0.1:${E2E_GITHUB_PORT}`, GITHUB_TOKEN: "e2e-token" };
 
 const exe = join(root, "src-tauri", "target", "debug", process.platform === "win32" ? "gitlands.exe" : "gitlands");
 const args = ["--serve", E2E_REPO, "--port", String(E2E_PORT)];
