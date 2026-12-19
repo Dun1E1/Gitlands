@@ -5,7 +5,13 @@ lands, sub-folders are regions and towns, and files are buildings. Zoom in and r
 what's inside (semantic zoom). Live `git status` appears as scaffolding (modified), flags
 (staged), blueprints (untracked), for-sale signs (deleted) and red balloons (conflicts).
 
-See [SPEC.MD](SPEC.MD) for the full design.
+![Flying from the whole repository down to a changed file](docs/images/fly-in.gif)
+
+**Get it:** desktop installers for Windows, macOS and Linux on the
+[releases page](https://github.com/Dun1E1/WorldTree/releases/latest), or the
+[VS Code extension](https://marketplace.visualstudio.com/items?itemName=YuvalDunye.gitlands).
+
+See [SPEC.MD](SPEC.MD) for the full design. Gitlands is [MIT licensed](LICENSE).
 
 ## What's in the box
 

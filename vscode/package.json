@@ -65,7 +65,7 @@
   "scripts": {
     "build": "tsc -p .",
     "watch": "tsc -p . --watch",
-    "package": "node node_modules/@vscode/vsce/vsce package --no-dependencies --skip-license"
+    "package": "node node_modules/@vscode/vsce/vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
@@ -76,5 +76,23 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/Dun1E1/WorldTree"
+  },
+  "keywords": [
+    "git",
+    "visualization",
+    "map",
+    "repository",
+    "codebase",
+    "3d",
+    "history",
+    "source control"
+  ],
+  "galleryBanner": {
+    "color": "#fdf8ef",
+    "theme": "light"
+  },
+  "homepage": "https://github.com/Dun1E1/WorldTree",
+  "bugs": {
+    "url": "https://github.com/Dun1E1/WorldTree/issues"
   }
 }

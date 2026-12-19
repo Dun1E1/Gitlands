@@ -35,6 +35,8 @@
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": true,
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
     "targets": "all",
     "category": "DeveloperTool",
     "shortDescription": "Your Git repository as a cozy, zoomable world map",
