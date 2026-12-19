@@ -96,3 +96,10 @@ Bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.
 `tauri-action` to build installers for Windows, macOS (universal) and Linux into a draft GitHub release,
 then publishes it once all three platforms have uploaded. The builds aren't code-signed yet; the release
 notes tell users how to get past the first-launch warnings.
+
+**Auto-update.** Installed apps check the latest release's `latest.json` on launch (Settings → Updates) and
+offer to update. The update packages are signed with the updater key: its public half is in
+`src-tauri/tauri.conf.json`, and the private half must be in the repo's `TAURI_SIGNING_PRIVATE_KEY` Actions
+secret (no password), or the release build fails. Keep a backup of the private key: without it, installed
+apps can't be updated anymore. To build signed installers locally, set `TAURI_SIGNING_PRIVATE_KEY` to the key
+too. (Linux updates itself only as an AppImage; `.deb` and `.rpm` installs update through the package.)

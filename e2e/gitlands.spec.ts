@@ -268,9 +268,9 @@ test("a tour drives the bus from stop to stop", async ({ page }) => {
     // → drives on; Next while driving skips straight to the stop.
     await page.keyboard.press("ArrowRight");
     await expect.poll(state).toMatchObject({ stop: 1, driving: true });
-    // The guide rides along with the bus, so its button is moving: click it where it is now
-    // (waiting for it to hold still would wait until the bus has arrived, making this "Next").
-    await page.getByTestId("tour-next").click({ force: true });
+    // The guide waits docked while the bus drives, so Skip holds still to be clicked.
+    await page.getByTestId("tour-next").click();
+    await expect.poll(state).toMatchObject({ stop: 1, driving: false });
     await arrived(1, "A/C/D/F/f.ts");
     await expect(page.getByTestId("tour-title")).toHaveText("Deep in D");
 

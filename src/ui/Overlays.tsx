@@ -2,6 +2,7 @@ import { useApp } from "../store";
 import { routeStats } from "../world/routes";
 import { useFrameValue } from "./hooks";
 import { CloneToast, RemoteForm } from "./OpenRemote";
+import { UpdateToast } from "./Updates";
 
 /** With trade routes on: say when they're still loading, or why none are drawn. */
 function RoutesHint() {
@@ -95,6 +96,7 @@ export function Toasts() {
   const loading = useApp((s) => s.loading);
   return (
     <div className="toasts" aria-live="polite">
+      <UpdateToast />
       <CloneToast />
       <RoutesHint />
       {loading && (

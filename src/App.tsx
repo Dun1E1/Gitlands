@@ -14,6 +14,7 @@ import { TopBar } from "./ui/TopBar";
 import { buildingStats } from "./world/Buildings";
 import { routeStats } from "./world/routes";
 import { tourView } from "./world/TourBus";
+import { checkForUpdate } from "./lib/updater";
 import { interiorView } from "./world/Interior";
 import { pinStats } from "./world/NotePins";
 import { ToursMenu, TourGuide } from "./ui/Tour";
@@ -53,6 +54,11 @@ export default function App() {
 
   useEffect(() => {
     void init();
+    // Look for a new version once things have settled (installed app only).
+    const t = setTimeout(() => {
+      if (useApp.getState().settings.checkUpdates) void checkForUpdate({ quiet: true });
+    }, 4000);
+    return () => clearTimeout(t);
   }, [init]);
 
   return (

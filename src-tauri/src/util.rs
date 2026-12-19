@@ -49,7 +49,7 @@ pub fn discover_root(path: &Path) -> Result<PathBuf> {
     if top.is_empty() {
         bail!("not a git working tree: {}", abs.display());
     }
-    Ok(dunce_canonicalize(Path::new(top))?)
+    dunce_canonicalize(Path::new(top))
 }
 
 /// Canonicalize without the `\\?\` prefix on Windows.

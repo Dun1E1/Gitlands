@@ -23,6 +23,8 @@ pub fn run(launch_path: Option<String>) {
     api::set_launch_path(launch_path);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let handle = app.handle().clone();
             api::set_event_sink(Arc::new(move |ev: types::RepoEvent| {

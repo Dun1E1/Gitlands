@@ -12,10 +12,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 
-static BLOB_CACHE: LazyLock<Mutex<HashMap<ObjectId, (u64, Option<u64>)>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// A blob's size in bytes and its line count (None for binary).
+type BlobSize = (u64, Option<u64>);
 
-fn measure_blob(repo: &gix::Repository, oid: ObjectId) -> (u64, Option<u64>) {
+static BLOB_CACHE: LazyLock<Mutex<HashMap<ObjectId, BlobSize>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn measure_blob(repo: &gix::Repository, oid: ObjectId) -> BlobSize {
     if let Some(v) = BLOB_CACHE.lock().unwrap().get(&oid) {
         return *v;
     }

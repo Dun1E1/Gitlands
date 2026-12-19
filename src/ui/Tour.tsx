@@ -96,7 +96,8 @@ export function TourGuide() {
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
-  // Follow the bus: just above it, kept inside the map; docked at the bottom when it's off-screen.
+  // Above the bus once it has parked (kept inside the map). While it drives, and when it's
+  // off-screen, docked at the bottom, so Skip and Prev hold still under the pointer.
   useLayoutEffect(() => {
     if (!tour) return;
     let raf = 0;
@@ -111,7 +112,8 @@ export function TourGuide() {
         let x: number;
         let y: number;
         let below = false;
-        if (tourView.onScreen) {
+        const docked = !tourView.onScreen || tourView.driving;
+        if (!docked) {
           x = tourView.x - w / 2;
           y = tourView.y - h - 16;
           if (y < 8) {
@@ -126,7 +128,7 @@ export function TourGuide() {
         y = Math.min(Math.max(8, y), Math.max(8, H - h - 8));
         el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
         el.classList.toggle("below", below);
-        el.classList.toggle("docked", !tourView.onScreen);
+        el.classList.toggle("docked", docked);
         const tail = Math.min(Math.max(tourView.x - x, 18), w - 18);
         el.style.setProperty("--tail", `${Math.round(tail)}px`);
       }

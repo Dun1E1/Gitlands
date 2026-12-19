@@ -1641,3 +1641,10 @@ kbd {
 .rooms .kind-constant {
   background: #86d0bf;
 }
+
+/* --- updates ----------------------------------------------------------------- */
+.toast.update {
+  border-color: #f0c23b;
+  background: #fffbe6;
+  pointer-events: auto;
+}

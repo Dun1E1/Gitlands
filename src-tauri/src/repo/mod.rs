@@ -182,7 +182,7 @@ fn aggregate(nodes: &mut BTreeMap<String, MapNode>, id: &str) -> HashMap<String,
     let mut best: Option<(&String, f64)> = None;
     for (l, w) in &langs {
         // Ties broken by name for determinism.
-        if best.map_or(true, |(bl, bw)| *w > bw || (*w == bw && l < bl)) {
+        if best.is_none_or(|(bl, bw)| *w > bw || (*w == bw && l < bl)) {
             best = Some((l, *w));
         }
     }

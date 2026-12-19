@@ -8,6 +8,7 @@ import { DEFAULT_EXCLUDED } from "../store/settings";
 import { KIND_LABELS, ROOM_COLORS } from "../world/rooms";
 import { ROUTE_COLORS } from "../world/routes";
 import { relTime } from "./hooks";
+import { UpdateSettings } from "./Updates";
 
 const STATUS_ICON: Record<string, string> = { modified: "🏗", staged: "🚩", untracked: "📐", deleted: "🪧", conflicted: "🎈", renamed: "↪" };
 
@@ -318,6 +319,7 @@ export function SettingsPanel() {
           <input placeholder="code -g {file}:{line}" value={s.editorCommand} onChange={(e) => update({ editorCommand: e.target.value })} />
         </label>
       </section>
+      <UpdateSettings />
       <section>
         <button className="link small" onClick={() => update({ onboarded: false })}>
           Show the welcome tips again

@@ -23,6 +23,8 @@ export interface Settings {
   /** Trade routes: imports drawn as arcs between the places that use each other. */
   routes: boolean;
   onboarded: boolean;
+  /** Look for a newer release on launch (desktop app). */
+  checkUpdates: boolean;
   /** The folder tree sidebar on the left. */
   tree: boolean;
   treeWidth: number;
@@ -48,6 +50,7 @@ export const DEFAULT_SETTINGS: Settings = {
   decorations: true,
   routes: false,
   onboarded: false,
+  checkUpdates: true,
   tree: true,
   treeWidth: 280,
 };
