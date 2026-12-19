@@ -306,3 +306,41 @@ export function carModel(): BufferGeometry {
     wheel(-0.24, -0.32),
   ]);
 }
+
+/**
+ * The tour bus: an open-top double-decker with a pennant, facing +z. About 1 unit long, so
+ * it can be scaled to the zoom like the cars.
+ */
+export function busModel(): BufferGeometry {
+  const BODY = "#e8735a";
+  const TRIM = "#fff4e0";
+  const wheel = (x: number, z: number) => part(new CylinderGeometry(0.1, 0.1, 0.08, 12), "#3a3330", [x, 0.1, z], [0, 0, Math.PI / 2]);
+  const seat = (x: number, z: number) => part(new BoxGeometry(0.12, 0.06, 0.08), "#5aa0d8", [x, 0.6, z]);
+  const post = (x: number, z: number) => part(new BoxGeometry(0.025, 0.12, 0.025), TRIM, [x, 0.63, z]);
+  return merge([
+    // Lower deck, a cream stripe and a window band all round.
+    part(new BoxGeometry(0.42, 0.32, 1), BODY, [0, 0.3, 0]),
+    part(new BoxGeometry(0.43, 0.05, 1.01), TRIM, [0, 0.2, 0]),
+    part(new BoxGeometry(0.43, 0.1, 0.86), WINDOW, [0, 0.36, -0.04]),
+    part(new BoxGeometry(0.36, 0.12, 0.02), WINDOW, [0, 0.36, 0.5]),
+    // Upper deck: floor, a low wall, rails and benches.
+    part(new BoxGeometry(0.42, 0.08, 1), BODY, [0, 0.5, 0]),
+    part(new BoxGeometry(0.42, 0.02, 1), TRIM, [0, 0.545, 0]),
+    part(new BoxGeometry(0.03, 0.03, 0.98), TRIM, [0.2, 0.69, 0]),
+    part(new BoxGeometry(0.03, 0.03, 0.98), TRIM, [-0.2, 0.69, 0]),
+    part(new BoxGeometry(0.42, 0.03, 0.03), TRIM, [0, 0.69, 0.48]),
+    part(new BoxGeometry(0.42, 0.03, 0.03), TRIM, [0, 0.69, -0.48]),
+    ...[-0.3, 0, 0.3].flatMap((z) => [post(0.2, z), post(-0.2, z)]),
+    ...[-0.3, -0.1, 0.1, 0.3].flatMap((z) => [seat(0.09, z), seat(-0.09, z)]),
+    // Headlights, a destination sign and a pennant on a pole at the back.
+    part(new BoxGeometry(0.08, 0.05, 0.02), "#fff4c8", [0.13, 0.22, 0.505]),
+    part(new BoxGeometry(0.08, 0.05, 0.02), "#fff4c8", [-0.13, 0.22, 0.505]),
+    part(new BoxGeometry(0.26, 0.06, 0.02), "#3a3330", [0, 0.44, 0.505]),
+    part(new CylinderGeometry(0.012, 0.012, 0.36, 6), DARK, [0.15, 0.72, -0.42]),
+    part(new ConeGeometry(0.06, 0.2, 3), "#f3c84b", [0.15, 0.84, -0.32], [Math.PI / 2, 0, 0]),
+    wheel(0.21, 0.32),
+    wheel(-0.21, 0.32),
+    wheel(0.21, -0.3),
+    wheel(-0.21, -0.3),
+  ]);
+}

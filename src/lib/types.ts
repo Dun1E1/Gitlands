@@ -3,6 +3,8 @@ export type { AuthorInfo } from "../bindings/AuthorInfo";
 export type { AuthorShare } from "../bindings/AuthorShare";
 export type { CommitInfo } from "../bindings/CommitInfo";
 export type { CompareResult } from "../bindings/CompareResult";
+export type { DepEdge } from "../bindings/DepEdge";
+export type { DepGraph } from "../bindings/DepGraph";
 export type { FileDetails } from "../bindings/FileDetails";
 export type { FileStatus } from "../bindings/FileStatus";
 export type { Head } from "../bindings/Head";

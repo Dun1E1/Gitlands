@@ -20,6 +20,8 @@ export interface Settings {
   /** Cars driving on the roads. */
   traffic: boolean;
   decorations: boolean;
+  /** Trade routes: imports drawn as arcs between the places that use each other. */
+  routes: boolean;
   onboarded: boolean;
   /** The folder tree sidebar on the left. */
   tree: boolean;
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   villagers: true,
   traffic: true,
   decorations: true,
+  routes: false,
   onboarded: false,
   tree: true,
   treeWidth: 280,

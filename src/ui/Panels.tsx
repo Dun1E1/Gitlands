@@ -5,6 +5,7 @@ import { authorColor, PALETTES } from "../lib/palette";
 import type { FileStatus } from "../lib/types";
 import { useApp } from "../store";
 import { DEFAULT_EXCLUDED } from "../store/settings";
+import { ROUTE_COLORS } from "../world/routes";
 import { relTime } from "./hooks";
 
 const STATUS_ICON: Record<string, string> = { modified: "🏗", staged: "🚩", untracked: "📐", deleted: "🪧", conflicted: "🎈", renamed: "↪" };
@@ -153,6 +154,20 @@ export function LegendPanel() {
           <li>☀️ Warm, sunny tint — lots of recent commits</li>
           <li>🌿 Mossy, overgrown — stale code</li>
           <li>🧑‍🌾 Villagers stand where their author works most</li>
+        </ul>
+      </section>
+      <section>
+        <h3>🛤 Trade routes = imports</h3>
+        <ul className="legend">
+          <li>
+            <i className="swatch" style={{ background: ROUTE_COLORS.all }} /> Busiest imports between what's on screen; dashes flow toward what's imported
+          </li>
+          <li>
+            <i className="swatch" style={{ background: ROUTE_COLORS.out }} /> What the selection uses
+          </li>
+          <li>
+            <i className="swatch" style={{ background: ROUTE_COLORS.in }} /> What uses the selection
+          </li>
         </ul>
       </section>
       <section>

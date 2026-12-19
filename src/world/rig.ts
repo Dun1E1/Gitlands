@@ -118,6 +118,16 @@ export class CameraRig {
     this.anim = null;
   }
 
+  /** Put the camera on a moving target right away (the tour bus); cancels any fly-to. */
+  follow(x: number, z: number, distance: number) {
+    this.anim = null;
+    this.x = x;
+    this.z = z;
+    this.distance = distance;
+    this.clampPose();
+    this.changed();
+  }
+
   /** Pan by a ground-space delta. */
   panBy(dx: number, dz: number) {
     this.anim = null;

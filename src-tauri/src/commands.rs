@@ -117,6 +117,16 @@ pub async fn remove_remote(path: String) -> R<()> {
 }
 
 #[tauri::command]
+pub async fn read_tour_file(root: String) -> R<Option<String>> {
+    blocking(move || api::read_tour_file(&root)).await
+}
+
+#[tauri::command]
+pub async fn get_dependencies(root: String, options: Option<ScanOptions>) -> R<DepGraph> {
+    blocking(move || api::get_dependencies(&root, options)).await
+}
+
+#[tauri::command]
 pub fn get_launch_args() -> LaunchArgs {
     api::launch_args()
 }

@@ -7,9 +7,11 @@ import { getBackend, type Backend } from "../lib/backend";
 import { remoteName, sameRepoPath } from "../lib/remote";
 export { remoteName, sameRepoPath };
 import { nodeId } from "../lib/hash";
+import { autoTour, parseTourFile, type Tour } from "../lib/tours";
 import type {
   CommitInfo,
   CompareResult,
+  DepGraph,
   FileDetails,
   FileStatus,
   HistorySummary,
@@ -80,6 +82,14 @@ export interface AppState {
   /** A download in progress: what's being fetched, and git's progress. */
   cloning: { name: string; phase: string | null; percent: number | null } | null;
   remoteOpen: boolean;
+  /** The working tree's import graph ("trade routes"), loaded when something shows it. */
+  deps: DepGraph | null;
+  /** Tours to choose from (hand-written ones first), and problems reading `.gitlands.yml`. */
+  tours: Tour[];
+  tourWarnings: string[];
+  toursOpen: boolean;
+  /** The tour being taken and its current stop. */
+  tour: { tour: Tour; index: number } | null;
 
   init(): Promise<void>;
   openRepo(path: string, opts?: { push?: boolean }): Promise<void>;
@@ -90,6 +100,14 @@ export interface AppState {
   loadRemotes(): Promise<void>;
   removeRemote(path: string): Promise<void>;
   setRemoteOpen(open: boolean): void;
+  /** Load (or refresh, after file changes) the import graph if routes or the side panel need it. */
+  ensureDeps(force?: boolean): Promise<void>;
+  /** Show the tour menu (reading `.gitlands.yml` and picking the automatic tour afresh). */
+  setToursOpen(open: boolean): Promise<void>;
+  startTour(id: string): void;
+  /** Go to stop `index` of the current tour (the bus drives there). */
+  tourGo(index: number): void;
+  endTour(): void;
   back(): Promise<void>;
   rescan(): Promise<void>;
   refreshStatus(): Promise<void>;
@@ -116,6 +134,10 @@ let statusTimer: ReturnType<typeof setTimeout> | null = null;
 let rescanTimer: ReturnType<typeof setTimeout> | null = null;
 let seedsTimer: ReturnType<typeof setTimeout> | null = null;
 let unlisten: (() => void) | null = null;
+let depsTimer: ReturnType<typeof setTimeout> | null = null;
+/** The graph is out of date (files changed since it was read). */
+let depsStale = false;
+let depsLoading: string | null = null;
 
 function scanOptions(s: Settings): ScanOptions {
   return { excludedDirs: s.excludedDirs, showExcludedAsFog: s.showFog };
@@ -235,6 +257,11 @@ export const useApp = create<AppState>((set, get) => {
     remotes: [],
     cloning: null,
     remoteOpen: false,
+    deps: null,
+    tours: [],
+    tourWarnings: [],
+    toursOpen: false,
+    tour: null,
 
     async init() {
       const backend = await getBackend();
@@ -279,8 +306,15 @@ export const useApp = create<AppState>((set, get) => {
           pin: null,
           highlight: null,
           fileDetails: {},
+          deps: null,
+          tours: [],
+          tourWarnings: [],
+          toursOpen: false,
+          tour: null,
           loading: null,
         }));
+        depsStale = false;
+        void get().ensureDeps();
         for (const w of [...layoutClient().worlds.keys()]) if (w !== "main") layoutClient().drop(w);
         const seeds = await backend.loadLayoutCache(snap.root).catch(() => null);
         layoutClient().init("main", buildLayoutTree(snap), settings.algo, seeds, LOD.eagerDepth);
@@ -355,6 +389,61 @@ export const useApp = create<AppState>((set, get) => {
       if (open) void get().loadRemotes();
     },
 
+    async ensureDeps(force = false) {
+      const { backend, root, settings, selection, deps } = get();
+      if (!backend || !root || (!force && !settings.routes && !selection)) return;
+      if ((deps && !depsStale) || depsLoading === root) return;
+      depsLoading = root;
+      depsStale = false;
+      try {
+        const graph = await backend.getDependencies(root, scanOptions(settings));
+        if (get().root === root) set({ deps: graph });
+      } catch (e) {
+        console.warn("dependencies failed", e);
+      } finally {
+        if (depsLoading === root) depsLoading = null;
+      }
+    },
+
+    async setToursOpen(open) {
+      set({ toursOpen: open });
+      const { backend, root } = get();
+      if (!open || !backend || !root) return;
+      // The automatic tour uses the import graph; the history may still be loading (it's optional).
+      const read = backend.readTourFile(root).then(
+        (text) => ({ text, error: null }),
+        (e) => ({ text: null, error: String(e) }),
+      );
+      const [file] = await Promise.all([read, get().ensureDeps(true)]);
+      const live = get().live;
+      if (get().root !== root || !live) return;
+      let fileTours: Tour[] = [];
+      let warnings: string[] = [];
+      if (file.error) warnings = [`Couldn't read .gitlands.yml: ${file.error}`];
+      else if (file.text) ({ tours: fileTours, warnings } = parseTourFile(file.text, live));
+      const auto = autoTour({ snap: live, deps: get().deps, history: get().history });
+      set({ tours: [...fileTours, auto], tourWarnings: warnings });
+    },
+
+    startTour(id) {
+      const tour = get().tours.find((t) => t.id === id);
+      if (!tour) return;
+      // Tours visit the live working tree.
+      if (get().timeIndex !== null) void get().setTimeIndex(null);
+      if (get().compare) get().stopCompare();
+      set({ tour: { tour, index: 0 }, toursOpen: false, selection: null });
+    },
+
+    tourGo(index) {
+      const t = get().tour;
+      if (!t || index < 0 || index >= t.tour.stops.length) return;
+      set({ tour: { ...t, index } });
+    },
+
+    endTour() {
+      set({ tour: null });
+    },
+
     async back() {
       const stack = get().repoStack;
       if (!stack.length) return;
@@ -372,6 +461,10 @@ export const useApp = create<AppState>((set, get) => {
         for (const n of Object.values(snap.nodes)) if (n.status && n.status !== "clean") statuses.set(n.id, n.status);
         set((s) => ({ live: snap, statuses, statusVersion: s.statusVersion + 1 }));
         if (timeIndex === null && !compare) showSnapshot(snap);
+        // Imports may have changed too; re-read them once edits settle.
+        depsStale = true;
+        if (depsTimer) clearTimeout(depsTimer);
+        depsTimer = setTimeout(() => void get().ensureDeps(), 2500);
       } catch (e) {
         console.warn("rescan failed", e);
       }
@@ -419,7 +512,7 @@ export const useApp = create<AppState>((set, get) => {
         showSnapshot(live);
         return;
       }
-      set({ timeIndex: i, compare: null });
+      set({ timeIndex: i, compare: null, tour: null });
       const sha = timeline[i]?.sha;
       if (!sha) return;
       let snap = snapshotCache.get(sha);
@@ -447,7 +540,7 @@ export const useApp = create<AppState>((set, get) => {
         for (const p of result.removed) marks.set(nodeId(p), "removed");
         for (const p of result.modified) marks.set(nodeId(p), "modified");
         for (const r of result.renamed) marks.set(nodeId(r.to), "renamed");
-        set({ compare: { base, head, result }, loading: null });
+        set({ compare: { base, head, result }, loading: null, tour: null });
         showSnapshot(snap, marks);
       } catch (e) {
         set({ loading: null, error: String(e) });
@@ -504,6 +597,7 @@ export const useApp = create<AppState>((set, get) => {
         const w = get().worlds.find((x) => x.id === s.world);
         const n = w?.snapshot.nodes[s.id];
         if (n && n.kind === "file") void get().loadFileDetails(n.path);
+        void get().ensureDeps();
       }
     },
 
@@ -576,6 +670,7 @@ export const useApp = create<AppState>((set, get) => {
         prev.algo !== settings.algo || prev.showFog !== settings.showFog || prev.excludedDirs.join() !== settings.excludedDirs.join();
       if (relayout && get().root) void get().openRepo(get().root!, { push: false });
       if (prev.heatDays !== settings.heatDays) void get().loadHistory();
+      if (settings.routes && !prev.routes) void get().ensureDeps();
     },
 
     async openInEditor(path, line) {

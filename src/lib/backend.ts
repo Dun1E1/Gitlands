@@ -6,6 +6,7 @@
 import type {
   CommitInfo,
   CompareResult,
+  DepGraph,
   FileDetails,
   HistoryOpts,
   HistorySummary,
@@ -43,6 +44,10 @@ export interface Backend {
   cancelClone(): Promise<void>;
   listRemotes(): Promise<RemoteRepo[]>;
   removeRemote(path: string): Promise<void>;
+  /** The working tree's import graph ("trade routes"). */
+  getDependencies(root: string, options?: ScanOptions): Promise<DepGraph>;
+  /** The text of the repo's `.gitlands.yml` (hand-written tours), or null. */
+  readTourFile(root: string): Promise<string | null>;
   /** Pick a folder (desktop only; HTTP mode returns null). */
   pickFolder(): Promise<string | null>;
   onEvent(cb: (e: RepoEvent) => void): () => void;
@@ -75,6 +80,8 @@ function makeBackend(kind: Backend["kind"], call: Call, onEvent: Backend["onEven
     cancelClone: () => c("cancel_clone"),
     listRemotes: () => c("list_remotes"),
     removeRemote: (path) => c("remove_remote", { path }),
+    getDependencies: (root, options) => c("get_dependencies", { root, options }),
+    readTourFile: (root) => c("read_tour_file", { root }),
     pickFolder,
     onEvent,
   };

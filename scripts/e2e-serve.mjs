@@ -14,12 +14,17 @@ if (!existsSync(join(fixture, ".git"))) {
 }
 rmSync(E2E_REPO, { recursive: true, force: true });
 cpSync(fixture, E2E_REPO, { recursive: true });
+// A fresh cache every run: layout seeds saved by earlier runs (or by the app itself) would
+// otherwise change where things land, and with it which labels show.
+const cache = join(E2E_REPO, "..", "cache");
+rmSync(cache, { recursive: true, force: true });
+const env = { ...process.env, GITLANDS_CACHE_DIR: cache };
 
 const exe = join(root, "src-tauri", "target", "debug", process.platform === "win32" ? "gitlands.exe" : "gitlands");
 const args = ["--serve", E2E_REPO, "--port", String(E2E_PORT)];
 const child = existsSync(exe) && !process.env.GITLANDS_E2E_CARGO
-  ? spawn(exe, args, { stdio: "inherit" })
-  : spawn("cargo", ["run", "--manifest-path", "src-tauri/Cargo.toml", "--", ...args], { cwd: root, stdio: "inherit" });
+  ? spawn(exe, args, { stdio: "inherit", env })
+  : spawn("cargo", ["run", "--manifest-path", "src-tauri/Cargo.toml", "--", ...args], { cwd: root, stdio: "inherit", env });
 const stop = () => child.kill();
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);

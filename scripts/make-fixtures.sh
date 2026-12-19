@@ -35,6 +35,15 @@ export GIT_CONFIG_GLOBAL=/dev/null
 G() { git -c init.defaultBranch=main -c core.autocrlf=false -c core.safecrlf=false \
         -c commit.gpgsign=false -c protocol.file.allow=always "$@"; }
 
+# wipe <dir>... : delete fixture folders. If one can't be removed (on Windows, another program
+# may have it open, e.g. an editor watching it), empty it instead.
+wipe() {
+  local d
+  for d in "$@"; do
+    rm -rf "$d" 2>/dev/null || find "$d" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+  done
+}
+
 # commit "<name>" "<email>" "<iso date>" "<message>"
 commit() {
   GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" GIT_AUTHOR_DATE="$3" \
@@ -48,7 +57,7 @@ CHEN=("Chen Example" "chen@example.com")
 
 make_sketch() {
   local d="$OUT/sketch"
-  rm -rf "$d" "$OUT/sketch-feature"
+  wipe "$d" "$OUT/sketch-feature"
   mkdir -p "$d" && cd "$d"
   G init -q
   mkdir -p A/B A/C/D/F A/C/E
@@ -89,7 +98,7 @@ gen() {
 
 make_medium() {
   local d="$OUT/medium"
-  rm -rf "$d"
+  wipe "$d"
   mkdir -p "$d" && cd "$d"
   G init -q
   local authors=(ALICE BOB CHEN)
@@ -119,7 +128,7 @@ make_medium() {
 
 make_huge() {
   local d="$OUT/huge"
-  rm -rf "$d"
+  wipe "$d"
   mkdir -p "$d" && cd "$d"
   G init -q
   gen 50 0
@@ -151,15 +160,40 @@ unit() {
     *) printf '%s line %d\n' "$2" "$n" ;;
   esac
 }
+# imports <path> : the demo's import lines for a file (its "trade routes" on the map)
+imports() {
+  case "$1" in
+    web/src/main.tsx) printf "import { App } from './App';\n\n" ;;
+    web/src/App.tsx) printf "import { Header } from './components/Header';\nimport { Footer } from './components/Footer';\nimport { Home } from './pages/Home';\nimport { Product } from './pages/Product';\nimport { Checkout } from './pages/Checkout';\n\n" ;;
+    web/src/components/Header.tsx) printf "import { Button } from './Button';\nimport { Cart } from './Cart';\nimport { useAuth } from '../hooks/useAuth';\n\n" ;;
+    web/src/components/ProductCard.tsx) printf "import { Button } from './Button';\nimport type { Product } from '../api/products';\nimport { useCart } from '../hooks/useCart';\n\n" ;;
+    web/src/components/Cart.tsx) printf "import { Button } from './Button';\nimport { useCart } from '../hooks/useCart';\n\n" ;;
+    web/src/pages/Home.tsx) printf "import { ProductCard } from '../components/ProductCard';\nimport { listProducts } from '../api/products';\n\n" ;;
+    web/src/pages/Product.tsx) printf "import { ProductCard } from '../components/ProductCard';\nimport { getProduct } from '../api/products';\nimport { Button } from '../components/Button';\n\n" ;;
+    web/src/pages/Checkout.tsx) printf "import { Cart } from '../components/Cart';\nimport { createOrder } from '../api/orders';\nimport { useCart } from '../hooks/useCart';\nimport { useAuth } from '../hooks/useAuth';\n\n" ;;
+    web/src/pages/Payment.tsx) printf "import { createOrder } from '../api/orders';\nimport { useCart } from '../hooks/useCart';\nimport { Button } from '../components/Button';\n\n" ;;
+    web/src/pages/Receipt.tsx) printf "import { useCart } from '../hooks/useCart';\n\n" ;;
+    web/src/api/products.ts | web/src/api/orders.ts) printf "import { request } from './client';\n\n" ;;
+    web/src/hooks/useCart.ts) printf "import { createOrder } from '../api/orders';\n\n" ;;
+    web/src/hooks/useCart.test.ts) printf "import { useCart } from './useCart';\n\n" ;;
+    web/src/hooks/useAuth.ts) printf "import { request } from '../api/client';\n\n" ;;
+    server/cmd/server/main.go) printf 'import (\n\t"net/http"\n\n\t"harbor/server/internal/auth"\n\t"harbor/server/internal/orders"\n\t"harbor/server/internal/products"\n)\n\n' ;;
+    server/internal/orders/orders.go) printf 'import (\n\t"harbor/server/internal/auth"\n\t"harbor/server/internal/products"\n)\n\n' ;;
+    server/internal/payments/payments.go) printf 'import "harbor/server/internal/orders"\n\n' ;;
+    ml/recommender/model.py) printf 'from .features import build_features\n\n' ;;
+    ml/recommender/train.py) printf 'from recommender.model import Model\nfrom recommender import features\n\n' ;;
+    ml/recommender/test_model.py) printf 'from .model import Model\n\n' ;;
+  esac
+}
 # put <path> <units> : (re)write a file with a header and <units> chunks
 put() {
   local f="$1" ext="${1##*.}" name
   name="$(basename "$1")"; name="${name%%.*}"
   mkdir -p "$(dirname "$f")"
   case "$ext" in
-    ts|tsx) printf '// %s\n\n' "$f" > "$f" ;;
-    go) printf 'package %s\n\n' "$(basename "$(dirname "$f")")" > "$f" ;;
-    py) printf '"""%s"""\n\n' "$f" > "$f" ;;
+    ts|tsx) { printf '// %s\n\n' "$f"; imports "$f"; } > "$f" ;;
+    go) { printf 'package %s\n\n' "$(basename "$(dirname "$f")")"; imports "$f"; } > "$f" ;;
+    py) { printf '"""%s"""\n\n' "$f"; imports "$f"; } > "$f" ;;
     md) printf '# %s\n\n' "$name" > "$f" ;;
     csv) printf 'id,name,price\n' > "$f" ;;
     *) : > "$f" ;;
@@ -183,7 +217,7 @@ taxline() { # pricing.go keeps one line that the hotfix branch and main both cha
 
 make_demo() {
   local d="$OUT/demo" wt="$OUT/demo-checkout"
-  rm -rf "$d" "$wt"
+  wipe "$d" "$wt"
   mkdir -p "$d" && cd "$d"
   G init -q
   DEMO_N=0
@@ -206,7 +240,7 @@ make_demo() {
   binary web/public/hero.png 9000
   G add -A && commit "${ALICE[@]}" "2024-09-02T09:30:00Z" "Scaffold the web app"
 
-  put server/go.mod 1
+  mkdir -p server && printf 'module harbor/server\n\ngo 1.22\n' > server/go.mod
   put server/cmd/server/main.go 9
   put server/internal/products/products.go 14
   { printf 'package products\n\nconst taxRate = 0.17\n\n'; for i in 1 2 3 4 5 6 7 8; do unit go pricing; done; } > server/internal/products/pricing.go
@@ -259,6 +293,29 @@ make_demo() {
   put web/src/pages/Checkout.tsx 16
   put web/src/api/orders.ts 8
   G add -A && commit "${ALICE[@]}" "2024-10-28T12:00:00Z" "Checkout page"
+
+  # A hand-written tour (and one stale stop, to show the warning).
+  cat > .gitlands.yml <<'YAML'
+tours:
+  - name: How an order flows
+    description: From the shop window to the database, in five stops.
+    stops:
+      - path: web/src/pages/Product.tsx
+        note: Customers browse here. Each product card has an "add to cart" button.
+      - path: web/src/components/Cart.tsx
+        title: The cart
+        note: The cart keeps its items in the useCart hook, so the header badge and checkout see the same list.
+      - path: web/src/api/orders.ts
+        note: Checkout sends the order to the Go server through this small API client.
+      - path: server/internal/orders
+        title: The order office
+        note: The server checks the order, asks pricing for the total and stores it.
+      - path: server/internal/products/pricing.go
+        note: Tax and discounts live here. Careful, the hotfix/prices branch changes the tax rate too!
+      - path: web/src/pages/Basket.tsx
+        note: (Renamed long ago; Gitlands warns about stops that no longer exist.)
+YAML
+  G add -A && commit "${BOB[@]}" "2024-10-29T09:00:00Z" "Add a guided tour of the order flow"
 
   # -- Nov–Dec: steady work, with Cart, orders, pricing and the model as hot spots -----------
   local plan=(

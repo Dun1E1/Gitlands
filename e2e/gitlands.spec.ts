@@ -2,7 +2,7 @@
  * End-to-end checks from SPEC §10 against the HTTP serve mode on a scratch copy of the sketch
  * fixture (A/B/notes.md, A/C/E/e.ts, A/C/D/F/f.ts).
  */
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PORT, E2E_REPO } from "./env";
@@ -196,4 +196,90 @@ test("Esc flies back out", async ({ page }) => {
   await settled(page);
   const d2 = await page.evaluate(() => (window as any).__gitlands.rig.distance);
   expect(d2).toBeGreaterThan(d1);
+});
+
+test("trade routes show what a file imports and who imports it", async ({ page }) => {
+  const file = join(E2E_REPO, "A", "C", "E", "e.ts");
+  const original = readFileSync(file);
+  try {
+    writeFileSync(file, `import { f } from "../D/F/f";\n${original}`);
+    await openApp(page);
+    await page.getByTestId("toggle-routes").click();
+    await expect.poll(() => page.evaluate(() => (window as any).__gitlands.store.getState().deps?.edges ?? null)).toEqual([{ from: "A/C/E/e.ts", to: "A/C/D/F/f.ts", count: 1 }]);
+    // Select the importer: an outgoing route is drawn and the panel lists what it uses.
+    await page.evaluate(async () => {
+      const st = (window as any).__gitlands.store.getState();
+      const id = (Object.values(st.worlds[0].snapshot.nodes) as any[]).find((n) => n.path === "A/C/E/e.ts").id;
+      await st.flyTo({ world: "main", id });
+    });
+    await settled(page);
+    await expect.poll(() => page.evaluate(() => (window as any).__gitlands.routes.roles)).toBe("out");
+    await expect(page.getByTestId("routes-uses")).toContainText("f.ts");
+    // From the imported side it's the other way round.
+    await page.getByTestId("routes-uses").getByRole("button", { name: /f\.ts/ }).click();
+    await expect(page.getByTestId("routes-used-by")).toContainText("e.ts");
+    await expect.poll(() => page.evaluate(() => (window as any).__gitlands.routes.roles)).toBe("in");
+  } finally {
+    writeFileSync(file, original);
+  }
+});
+
+test("a tour drives the bus from stop to stop", async ({ page }) => {
+  const file = join(E2E_REPO, ".gitlands.yml");
+  writeFileSync(
+    file,
+    `tours:
+  - name: Sketch walk
+    stops:
+      - path: A/C/E/e.ts
+        note: E lives here.
+      - path: A/C/D/F/f.ts
+        title: Deep in D
+      - path: A/B
+`,
+  );
+  try {
+    await openApp(page);
+    await page.getByTestId("open-tours").click();
+    await page.getByTestId("tour-file:0").click();
+    const state = () =>
+      page.evaluate(() => {
+        const g = (window as any).__gitlands;
+        const st = g.store.getState();
+        const sel = st.selection && st.worlds[0].snapshot.nodes[st.selection.id];
+        return { stop: g.tour.stop, driving: g.tour.driving, selected: sel?.path ?? null };
+      });
+    const arrived = (stop: number, path: string) => expect.poll(state, { timeout: 15_000 }).toEqual({ stop, driving: false, selected: path });
+
+    await arrived(0, "A/C/E/e.ts");
+    await expect(page.getByTestId("tour-title")).toHaveText("e.ts");
+    await expect(page.getByTestId("tour-guide")).toContainText("E lives here.");
+    // The bus parked next to the building, and the camera is looking at it.
+    const near = await page.evaluate(() => {
+      const g = (window as any).__gitlands;
+      const id = g.store.getState().selection.id;
+      const b = g.layout().worlds.get("main").buildings.get(id);
+      return { bus: Math.hypot(g.tour.bus.x - b.x, g.tour.bus.z - b.y) / b.size, cam: Math.hypot(g.rig.x - g.tour.bus.x, g.rig.z - g.tour.bus.z) / g.rig.distance };
+    });
+    expect(near.bus).toBeLessThan(3);
+    expect(near.cam).toBeLessThan(0.05);
+
+    // → drives on; Next while driving skips straight to the stop.
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(state).toMatchObject({ stop: 1, driving: true });
+    await page.getByTestId("tour-next").click();
+    await arrived(1, "A/C/D/F/f.ts");
+    await expect(page.getByTestId("tour-title")).toHaveText("Deep in D");
+
+    await page.getByTestId("tour-next").click();
+    await arrived(2, "A/B");
+    await expect(page.getByTestId("tour-next")).toHaveText("Finish ✓");
+    await page.keyboard.press("ArrowLeft");
+    await arrived(1, "A/C/D/F/f.ts");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("tour-guide")).toHaveCount(0);
+    await expect.poll(async () => (await state()).stop).toBe(-1);
+  } finally {
+    rmSync(file, { force: true });
+  }
 });

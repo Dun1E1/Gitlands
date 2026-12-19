@@ -1,6 +1,7 @@
 //! Repository model: scanning, status, history, worktrees, compare and trees at commits.
 
 pub mod compare;
+pub mod deps;
 pub mod history;
 pub mod scan;
 pub mod snapshot_at;

@@ -8,6 +8,8 @@ import { Controls } from "./Controls";
 import { Extras } from "./Extras";
 import { FrameDriver } from "./FrameDriver";
 import { Labels } from "./Labels";
+import { TourBus } from "./TourBus";
+import { Routes } from "./TradeRoutes";
 import { Sea } from "./Sea";
 import { Terrain } from "./Terrain";
 import { Traffic } from "./Traffic";
@@ -38,6 +40,8 @@ export function Scene() {
         <Buildings />
         <Extras />
         <Traffic />
+        <Routes />
+        <TourBus />
         <Controls />
         <Labels container={overlay} />
       </Canvas>

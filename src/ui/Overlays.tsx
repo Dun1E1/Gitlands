@@ -1,5 +1,26 @@
 import { useApp } from "../store";
+import { routeStats } from "../world/routes";
+import { useFrameValue } from "./hooks";
 import { CloneToast, RemoteForm } from "./OpenRemote";
+
+/** With trade routes on: say when they're still loading, or why none are drawn. */
+function RoutesHint() {
+  const on = useApp((s) => s.settings.routes && s.timeIndex === null && !s.compare && !!s.root);
+  const deps = useApp((s) => s.deps);
+  const selected = useApp((s) => !!s.selection);
+  const drawn = useFrameValue(() => routeStats.routes);
+  if (!on || drawn > 0) return null;
+  let text: string;
+  if (!deps) text = "Surveying trade routes…";
+  else if (!deps.edges.length) text = "No trade routes: no imports between files in this repo were found.";
+  else if (selected) return null; // the side panel says what the selection trades with
+  else text = "No trade routes between the places on screen. Zoom in to see the imports inside them.";
+  return (
+    <div className="toast" data-testid="routes-hint">
+      🛤 {text}
+    </div>
+  );
+}
 
 export function Onboarding() {
   const onboarded = useApp((s) => s.settings.onboarded);
@@ -75,6 +96,7 @@ export function Toasts() {
   return (
     <div className="toasts" aria-live="polite">
       <CloneToast />
+      <RoutesHint />
       {loading && (
         <div className="toast loading">
           <span className="spinner" /> {loading}

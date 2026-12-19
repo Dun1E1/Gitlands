@@ -12,6 +12,9 @@ import { Timeline } from "./ui/Timeline";
 import { Tooltip } from "./ui/Tooltip";
 import { TopBar } from "./ui/TopBar";
 import { buildingStats } from "./world/Buildings";
+import { routeStats } from "./world/routes";
+import { tourView } from "./world/TourBus";
+import { ToursMenu, TourGuide } from "./ui/Tour";
 import { trafficStats } from "./world/Traffic";
 import { rig } from "./world/rig";
 import { Scene } from "./world/Scene";
@@ -30,6 +33,8 @@ window.__gitlands = {
   layout: () => layoutClient(),
   buildings: buildingStats,
   traffic: trafficStats,
+  routes: routeStats,
+  tour: tourView,
   labels: () => [...document.querySelectorAll<HTMLElement>(".labels .label")].filter((e) => e.style.display !== "none").map((e) => ({ text: e.dataset.label, path: e.dataset.path, cls: e.className })),
 };
 
@@ -57,6 +62,8 @@ export default function App() {
           {panel === "legend" && <LegendPanel />}
           {panel === "settings" && <SettingsPanel />}
           <SidePanel />
+          {hasRepo && <ToursMenu />}
+          {hasRepo && <TourGuide />}
           <Tooltip />
           <Welcome />
           <Onboarding />

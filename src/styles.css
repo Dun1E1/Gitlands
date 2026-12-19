@@ -543,6 +543,31 @@ kbd {
 .commits li {
   margin: 4px 0;
 }
+.route-list h4 {
+  margin: 8px 0 2px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.route-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.route-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.route-list .link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.route-list .link small,
+.route-list .count {
+  color: var(--ink-soft);
+}
 .blame {
   display: flex;
   height: 10px;
@@ -1033,4 +1058,116 @@ kbd {
 .btn.small {
   font-size: 12px;
   padding: 3px 8px;
+}
+
+/* Tours */
+.panel.tours-menu {
+  right: 12px;
+  top: 12px;
+  bottom: auto;
+  width: 340px;
+  max-height: calc(100% - 24px);
+  z-index: 8;
+}
+.tour-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tour-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  border: 2px solid var(--line);
+  background: var(--card);
+  border-radius: 12px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: inherit;
+}
+.tour-pick:hover,
+.tour-pick:focus-visible {
+  border-color: var(--accent);
+  background: #fff8ea;
+}
+.tour-pick span,
+.tour-pick small {
+  color: var(--ink-soft);
+}
+.tour-warnings {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  font-size: 12px;
+  color: #a0522d;
+}
+.muted.small {
+  font-size: 12px;
+  margin-top: 10px;
+}
+.tour-guide {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 320px;
+  max-width: calc(100% - 16px);
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 8px 12px 10px;
+  z-index: 7;
+  will-change: transform;
+}
+/* The bubble's tail points down at the bus (or up, when the bubble sits below it). */
+.tour-guide::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--tail, 160px) - 9px);
+  bottom: -11px;
+  width: 16px;
+  height: 16px;
+  background: var(--card);
+  border-right: 2px solid var(--line);
+  border-bottom: 2px solid var(--line);
+  transform: rotate(45deg);
+}
+.tour-guide.below::after {
+  bottom: auto;
+  top: -10px;
+  transform: rotate(225deg);
+}
+.tour-guide.docked::after {
+  display: none;
+}
+.tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.tour-guide h3 {
+  margin: 2px 0 2px;
+  font-size: 16px;
+}
+.tour-guide .path {
+  color: var(--ink-soft);
+  font-size: 11px;
+  word-break: break-all;
+}
+.tour-guide p {
+  margin: 6px 0 0;
+}
+.tour-controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
 }

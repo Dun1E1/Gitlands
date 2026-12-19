@@ -281,3 +281,26 @@ pub struct RemoteRepo {
 pub struct LaunchArgs {
     pub path: Option<String>,
 }
+
+/// One "trade route": `from` imports `to` (`count` times). `to` is a file, or a directory for
+/// languages that import whole packages (Go, Java wildcard imports).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DepEdge {
+    pub from: String,
+    pub to: String,
+    pub count: u32,
+}
+
+/// The working tree's import graph (see `repo/deps.rs`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DepGraph {
+    pub edges: Vec<DepEdge>,
+    /// Source files read.
+    pub files_scanned: u32,
+    /// Import statements found, and how many of them point at files in the repo.
+    pub imports: u32,
+    pub resolved: u32,
+}

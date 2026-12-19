@@ -89,6 +89,15 @@ export function TopBar() {
           <button className="btn" onClick={() => s.setSearchOpen(true)} title="Fast travel (Ctrl/Cmd+K)" data-testid="open-search">
             🔍 <kbd>Ctrl K</kbd>
           </button>
+          <button
+            className={`btn toggle ${s.toursOpen || s.tour ? "on" : ""}`}
+            aria-pressed={s.toursOpen}
+            onClick={() => void s.setToursOpen(!s.toursOpen)}
+            title="Tours: a guided bus ride through the main sights"
+            data-testid="open-tours"
+          >
+            🧭
+          </button>
           <button className={`btn ${s.panel === "changes" ? "on" : ""}`} onClick={() => s.setPanel("changes")} title="Changes">
             ✎ {s.statuses.size}
           </button>
@@ -100,6 +109,15 @@ export function TopBar() {
           </button>
           <button className={`btn toggle ${s.settings.ownership ? "on" : ""}`} aria-pressed={s.settings.ownership} onClick={() => s.updateSettings({ ownership: !s.settings.ownership })} title="Color regions by main owner">
             🧑‍🌾
+          </button>
+          <button
+            className={`btn toggle ${s.settings.routes ? "on" : ""}`}
+            aria-pressed={s.settings.routes}
+            onClick={() => s.updateSettings({ routes: !s.settings.routes })}
+            title="Trade routes: who imports whom"
+            data-testid="toggle-routes"
+          >
+            🛤
           </button>
           <button className={`btn toggle ${s.settings.flat ? "on" : ""}`} aria-pressed={s.settings.flat} onClick={() => s.updateSettings({ flat: !s.settings.flat })} title="Flat 2D mode">
             2D

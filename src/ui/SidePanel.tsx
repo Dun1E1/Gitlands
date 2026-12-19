@@ -1,8 +1,37 @@
 /** Details + actions for the selected file or folder, with lazy file history. */
 import { BUILDING_LABEL, buildingType, biomeOf, BIOME_LABEL } from "../lib/classify";
 import { authorColor } from "../lib/palette";
+import { nodeId } from "../lib/hash";
 import { useApp } from "../store";
+import { neighbors, type Neighbor } from "../world/routes";
 import { fmtBytes, fmtDate, relTime } from "./hooks";
+
+const SHOWN = 8;
+
+/** One "Uses" / "Used by" list; each entry flies to that file or folder. */
+function RouteList({ title, items, testid }: { title: string; items: Neighbor[]; testid: string }) {
+  const flyTo = useApp((s) => s.flyTo);
+  if (!items.length) return null;
+  return (
+    <div className="route-list" data-testid={testid}>
+      <h4>
+        {title} <small>{items.length}</small>
+      </h4>
+      <ul>
+        {items.slice(0, SHOWN).map((n) => (
+          <li key={n.path}>
+            <button className="link mono" title={n.path} onClick={() => void flyTo({ world: "main", id: nodeId(n.path) })}>
+              {n.path.split("/").pop()}
+              <small> {n.path.includes("/") ? n.path.slice(0, n.path.lastIndexOf("/")) : ""}</small>
+            </button>
+            {n.count > 1 && <small className="count">×{n.count}</small>}
+          </li>
+        ))}
+        {items.length > SHOWN && <li className="muted">and {items.length - SHOWN} more</li>}
+      </ul>
+    </div>
+  );
+}
 
 const STATUS_TEXT: Record<string, string> = {
   modified: "🏗 Modified (scaffolding)",
@@ -25,6 +54,8 @@ export function SidePanel() {
   const mark = w.marks?.get(node.id);
   const details = node.kind === "file" ? s.fileDetails[node.path] : undefined;
   const isFile = node.kind !== "dir";
+  // Imports describe the working tree: only meaningful for the live main island.
+  const routes = s.deps && w.kind === "main" && s.timeIndex === null && !s.compare && node.path ? neighbors(s.deps.edges, { path: node.path, isDir: node.kind === "dir" }) : null;
   const copy = () => navigator.clipboard?.writeText(node.path).catch(() => {});
 
   return (
@@ -123,6 +154,19 @@ export function SidePanel() {
           </button>
         )}
       </div>
+      {routes && (
+        <section className="routes" data-testid="trade-routes">
+          <h3>🛤 Trade routes</h3>
+          {routes.uses.length + routes.usedBy.length === 0 ? (
+            <p className="muted">{isFile ? "No imports to or from other files here." : "No imports cross this border."}</p>
+          ) : (
+            <>
+              <RouteList title="Uses" items={routes.uses} testid="routes-uses" />
+              <RouteList title="Used by" items={routes.usedBy} testid="routes-used-by" />
+            </>
+          )}
+        </section>
+      )}
       {node.kind === "file" && (
         <section className="history">
           <h3>History</h3>

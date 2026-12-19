@@ -2,7 +2,7 @@
 //! (`server.rs`). Every command takes the repo root explicitly so several repos
 //! (worktree islands, submodules) can be open at once.
 
-use crate::repo::{compare, history, scan, snapshot_at, status, worktrees};
+use crate::repo::{compare, deps, history, scan, snapshot_at, status, worktrees};
 use crate::types::*;
 use crate::util::{discover_root, to_slash};
 use crate::watch::{self, Sink};
@@ -100,6 +100,27 @@ pub fn list_remotes() -> Result<Vec<RemoteRepo>> {
 
 pub fn remove_remote(path: &str) -> Result<()> {
     crate::remote::remove_remote(path)
+}
+
+/// The import graph ("trade routes") of the working tree.
+pub fn get_dependencies(root: &str, options: Option<ScanOptions>) -> Result<DepGraph> {
+    deps::get_dependencies(&root_of(root)?, &options.unwrap_or_default())
+}
+
+/// Hand-written tours: the text of `.gitlands.yml` (or `.yaml`) at the repo root, if any.
+/// Parsed by the UI, which also checks the stops against the map.
+pub fn read_tour_file(root: &str) -> Result<Option<String>> {
+    let root = root_of(root)?;
+    for name in [".gitlands.yml", ".gitlands.yaml"] {
+        let p = root.join(name);
+        if p.is_file() {
+            if std::fs::metadata(&p)?.len() > 256 * 1024 {
+                bail!("{name} is too large (over 256 KB)");
+            }
+            return Ok(Some(std::fs::read_to_string(&p)?));
+        }
+    }
+    Ok(None)
 }
 
 pub fn load_layout_cache(root: &str) -> Option<String> {
@@ -244,6 +265,8 @@ pub fn dispatch(cmd: &str, args: Value) -> Result<Value> {
             Value::Null
         }
         "list_remotes" => json!(list_remotes()?),
+        "read_tour_file" => json!(read_tour_file(&root()?)?),
+        "get_dependencies" => json!(get_dependencies(&root()?, a.options.clone())?),
         "remove_remote" => json!(remove_remote(&req(a.path.clone(), "path")?)?),
         other => bail!("unknown command `{other}`"),
     })
@@ -260,5 +283,16 @@ mod tests {
             vec!["code", "-g", "/r/a b.ts:7"]
         );
         assert_eq!(editor_argv("/r/a.ts", None, Some("subl")), vec!["subl", "/r/a.ts"]);
+    }
+
+    #[test]
+    fn tour_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        assert_eq!(read_tour_file(root).unwrap(), None);
+        std::fs::write(dir.path().join(".gitlands.yaml"), "tours: []
+").unwrap();
+        assert_eq!(read_tour_file(root).unwrap().as_deref(), Some("tours: []
+"));
     }
 }

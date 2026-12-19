@@ -124,6 +124,11 @@ fn walk(root: &Path, opts: &ScanOptions) -> Vec<RawEntry> {
     out
 }
 
+/// Repo-relative paths of the working tree's files (gitignore and excluded dirs respected).
+pub fn list_files(root: &Path, opts: &ScanOptions) -> Vec<String> {
+    walk(root, opts).into_iter().filter(|e| e.kind == NodeKind::File && !e.ignored).map(|e| e.rel).collect()
+}
+
 fn rel_path(root: &Path, p: &Path) -> String {
     to_slash(p.strip_prefix(root).unwrap_or(p))
 }
