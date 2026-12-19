@@ -150,3 +150,18 @@ export const WATCH = {
   /** Coalesce bursts of fs events before re-reading status. */
   refreshDebounceMs: 60,
 } as const;
+
+/** Interiors: a file's rooms on its building's floor plan (sizes are shares of the building's size). */
+export const INTERIOR = {
+  /** Inside: frame a disc this share of the building's size. */
+  frame: 0.78,
+  /** Zoomed this close (camera distance ÷ building size) the roof comes off by itself. */
+  peekDistance: 7,
+  /** How far from the view's center (÷ building size) a building may be and still open. */
+  peekReach: 1.2,
+  openMs: 420,
+  wallHeight: 0.16,
+  wallThickness: 0.025,
+  floorHeight: 0.02,
+  roomHeight: 0.035,
+} as const;

@@ -99,8 +99,25 @@ export class CameraRig {
     return Math.max(CAMERA.minDistance, Math.max(vert, horiz));
   }
 
-  flyTo(x: number, z: number, radius: number, opts: { instant?: boolean } = {}) {
-    const to: Pose = { x, z, distance: this.distanceFor(radius), azimuth: this.azimuth };
+  /**
+   * Fly to frame a disc of `radius` around (x, z). `height`: the disc is raised that far above
+   * the ground (an interior's floor), so aim through it rather than at the ground below it.
+   */
+  flyTo(x: number, z: number, radius: number, opts: { instant?: boolean; height?: number; shiftPx?: number } = {}) {
+    const h = opts.height ?? 0;
+    const back = h / Math.tan(this.pitch);
+    const distance = this.distanceFor(radius) + h / Math.sin(this.pitch);
+    // `shiftPx`: put the spot that many pixels left of center (a panel covers the right side).
+    const right = ((opts.shiftPx ?? 0) * 2 * distance * Math.tan((CAMERA.fovDeg * DEG) / 2)) / Math.max(1, this.height);
+    const c = Math.cos(this.azimuth);
+    const s = Math.sin(this.azimuth);
+    const to: Pose = {
+      // The camera sits on the +(sin az, cos az) side; aim at the ground beyond the floor.
+      x: x - back * s + right * c,
+      z: z - back * c - right * s,
+      distance,
+      azimuth: this.azimuth,
+    };
     const from: Pose = { x: this.x, z: this.z, distance: this.distance, azimuth: this.azimuth };
     if (opts.instant || this.reducedMotion) {
       Object.assign(this, { x: to.x, z: to.z, distance: to.distance });

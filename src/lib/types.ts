@@ -28,3 +28,6 @@ export type { ScanOptions } from "../bindings/ScanOptions";
 export type { StatusEntry } from "../bindings/StatusEntry";
 export type { StatusReport } from "../bindings/StatusReport";
 export type { Worktree } from "../bindings/Worktree";
+export type { CodeSymbol } from "../bindings/CodeSymbol";
+export type { FileSymbols } from "../bindings/FileSymbols";
+export type { SymbolKind } from "../bindings/SymbolKind";

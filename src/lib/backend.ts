@@ -8,6 +8,7 @@ import type {
   CompareResult,
   DepGraph,
   FileContent,
+  FileSymbols,
   FileDetails,
   FileDiff,
   HistoryOpts,
@@ -57,6 +58,7 @@ export interface Backend {
   getDiff(root: string, path: string, staged: boolean): Promise<FileDiff>;
   /** A file's text from the working tree, or at commit `rev`. */
   readFile(root: string, path: string, rev?: string): Promise<FileContent>;
+  getSymbols(root: string, path: string, rev?: string): Promise<FileSymbols>;
   loadNotes(root: string): Promise<NotesFile>;
   saveNotes(root: string, notes: Note[], shared: boolean): Promise<void>;
   /** Pick a folder (desktop only; HTTP mode returns null). */
@@ -97,6 +99,7 @@ function makeBackend(kind: Backend["kind"], call: Call, onEvent: Backend["onEven
     unstagePaths: (root, paths) => c("unstage_paths", { root, paths }),
     getDiff: (root, path, staged) => c("get_diff", { root, path, staged }),
     readFile: (root, path, rev) => c("read_file", { root, path, rev }),
+    getSymbols: (root, path, rev) => c("get_symbols", { root, path, rev }),
     loadNotes: (root) => c("load_notes", { root }),
     saveNotes: (root, notes, shared) => c("save_notes", { root, notes, shared }),
     pickFolder,

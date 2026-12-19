@@ -27,6 +27,7 @@ import type { FileStatus } from "../lib/types";
 import { useApp, type CompareMark } from "../store";
 import { prefersReducedMotion } from "../store/settings";
 import { topHeight } from "./lod";
+import { interiorView } from "./Interior";
 import { buildingModel, markerModel, type MarkerType } from "./models";
 import { patchMaterial, toonGradient } from "./shaders";
 import { viewState } from "./viewState";
@@ -190,7 +191,7 @@ export function Buildings() {
     const now = performance.now();
     const reduced = prefersReducedMotion(st.settings);
     const key = [viewState.structure, st.statusVersion, st.settings.palette, st.worlds.map((w) => w.snapshot.scannedAt + (w.snapshot.atCommit ?? "") + (w.marks?.size ?? 0)).join()].join("|");
-    const selKey = (st.selection?.world ?? "") + ":" + (st.selection?.id ?? "") + "/" + (st.hover?.id ?? "");
+    const selKey = (st.selection?.world ?? "") + ":" + (st.selection?.id ?? "") + "/" + (st.hover?.id ?? "") + "/" + interiorView.id + interiorView.open.toFixed(3);
     const live = st.timeIndex === null && !st.compare;
 
     if (key !== layer.key) {
@@ -260,6 +261,9 @@ export function Buildings() {
 
     for (const inst of layer.list) {
       const pose = currentPose(inst, now, reduced);
+      // An open building (interior) sinks away, leaving its floor plan.
+      const opened = inst.id === interiorView.id && inst.world === interiorView.world ? interiorView.open : 0;
+      if (opened > 0) pose.height *= 1 - opened;
       const pool = (inst.variant === "solid" ? layer.solid : inst.variant === "blueprint" ? layer.blueprint : layer.ghost).get(inst.type)!;
       const i = bump(pool);
       _q.setFromAxisAngle(_up, pose.rot);
@@ -273,7 +277,7 @@ export function Buildings() {
       if (selected) _c.lerp(new Color("#ffd75e"), 0.6);
       else if (hovered) _c.lerp(new Color("#ffffff"), 0.5);
       pool.mesh.setColorAt(i, _c);
-      for (const mk of inst.markers) {
+      for (const mk of opened > 0.3 ? [] : inst.markers) {
         const mp = layer.markers.get(mk)!;
         const j = bump(mp);
         const s = Math.max(pose.size, 0.4);

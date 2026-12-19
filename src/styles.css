@@ -1532,3 +1532,112 @@ kbd {
   padding: 4px 12px;
   margin-bottom: 8px;
 }
+
+/* --- interiors: room signs on the floor plan, and the outline -------------- */
+.room-sign {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #3d302b;
+  padding: 1px 6px 2px;
+  border-radius: 6px;
+  background: rgba(255, 251, 240, 0.88);
+  border: 1px solid rgba(74, 59, 53, 0.18);
+  will-change: transform;
+}
+.room-sign.inner {
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(255, 251, 240, 0.72);
+}
+.room-sign.touched::after {
+  content: " ✎";
+  color: var(--accent);
+}
+.room-sign:hover,
+.room-sign.on {
+  background: #fff1b8;
+  border-color: var(--accent);
+  z-index: 3;
+}
+.rooms .outline {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+}
+.rooms .outline li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.rooms .room-item {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  border-radius: 6px;
+  padding: 1px 4px;
+}
+.rooms .room-item.on {
+  background: #fff1b8;
+}
+.rooms .room-item .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rooms .lines {
+  margin-left: auto;
+  color: var(--ink-soft);
+}
+.rooms .edited {
+  color: var(--accent);
+  font-weight: 800;
+}
+.rooms .kind {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: #5a4a40;
+  background: #f4cd62;
+  flex: none;
+}
+.rooms .kind-class,
+.rooms .kind-struct,
+.rooms .kind-impl {
+  background: #f0a46a;
+}
+.rooms .kind-interface {
+  background: #8cc0ea;
+}
+.rooms .kind-enum {
+  background: #a6d189;
+}
+.rooms .kind-type {
+  background: #b8a4ea;
+}
+.rooms .kind-module {
+  background: #d9c4a6;
+}
+.rooms .kind-method {
+  background: #f8e3a3;
+}
+.rooms .kind-constant {
+  background: #86d0bf;
+}

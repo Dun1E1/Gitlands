@@ -10,6 +10,7 @@ pub mod notes;
 pub mod remote;
 pub mod repo;
 pub mod server;
+pub mod symbols;
 pub mod types;
 pub mod util;
 pub mod watch;
@@ -63,6 +64,7 @@ pub fn run(launch_path: Option<String>) {
             commands::unstage_paths,
             commands::get_diff,
             commands::read_file,
+            commands::get_symbols,
             commands::load_notes,
             commands::save_notes,
         ])

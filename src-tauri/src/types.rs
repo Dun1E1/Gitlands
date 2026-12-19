@@ -367,3 +367,46 @@ pub struct NotesFile {
     /// Who's writing (git's user.name), for new notes.
     pub author: Option<String>,
 }
+
+/// What a symbol in a file is (an "interior" room's kind).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum SymbolKind {
+    Class,
+    Struct,
+    Interface,
+    Enum,
+    Type,
+    Impl,
+    Module,
+    Function,
+    Method,
+    Constant,
+}
+
+/// A class, function, etc. in a file, with what it contains (methods inside a class).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CodeSymbol {
+    pub name: String,
+    pub kind: SymbolKind,
+    /// 1-based, inclusive.
+    pub start_line: u32,
+    pub end_line: u32,
+    pub children: Vec<CodeSymbol>,
+}
+
+/// The outline of one file (see `symbols.rs`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FileSymbols {
+    pub path: String,
+    pub rev: Option<String>,
+    /// The parser used; None when the language isn't supported (or the file is binary).
+    pub language: Option<String>,
+    pub lines: u32,
+    pub symbols: Vec<CodeSymbol>,
+}

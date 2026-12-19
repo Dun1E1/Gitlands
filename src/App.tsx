@@ -14,6 +14,7 @@ import { TopBar } from "./ui/TopBar";
 import { buildingStats } from "./world/Buildings";
 import { routeStats } from "./world/routes";
 import { tourView } from "./world/TourBus";
+import { interiorView } from "./world/Interior";
 import { pinStats } from "./world/NotePins";
 import { ToursMenu, TourGuide } from "./ui/Tour";
 import { FileViewer } from "./ui/FileViewer";
@@ -39,6 +40,7 @@ window.__gitlands = {
   routes: routeStats,
   tour: tourView,
   pins: pinStats,
+  interior: interiorView,
   labels: () => [...document.querySelectorAll<HTMLElement>(".labels .label")].filter((e) => e.style.display !== "none").map((e) => ({ text: e.dataset.label, path: e.dataset.path, cls: e.className })),
 };
 

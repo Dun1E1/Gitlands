@@ -38,7 +38,7 @@ export function Onboarding() {
           <b>Scroll</b> to zoom — regions reveal what's inside as you get closer. <b>Drag</b> to pan.
         </li>
         <li>
-          <b>Double-click</b> to fly in, <b>Esc</b> to fly back out, <kbd>Ctrl K</kbd> to fast-travel.
+          <b>Double-click</b> to fly in (or go inside a file), <b>Esc</b> to fly back out, <kbd>Ctrl K</kbd> to fast-travel.
         </li>
         <li>Scaffolding = modified, flags = staged, blueprints = new. Open the legend (?) anytime.</li>
       </ul>

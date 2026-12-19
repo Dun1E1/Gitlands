@@ -381,3 +381,36 @@ test("notes pin to the map and can be shared with the team", async ({ page }) =>
     rmSync(shared, { recursive: true, force: true });
   }
 });
+
+test("go inside a file: its functions are rooms, and a room opens its code", async ({ page }) => {
+  await openApp(page);
+  const id = await idOf(page, "A/C/D/F/f.ts");
+  await page.evaluate((id) => (window as any).__gitlands.store.getState().flyTo({ world: "main", id }), id);
+  const interior = () =>
+    page.evaluate(() => {
+      const v = (window as any).__gitlands.interior;
+      return { id: v.id, open: v.open, entered: v.entered, rooms: v.rooms.map((r: any) => r.key), touched: [...v.touched] };
+    });
+
+  // The side panel lists the rooms; going inside takes the roof off.
+  const rooms = page.getByTestId("rooms-section");
+  await expect(rooms.getByTestId("room-item")).toHaveText(["function f✎"]);
+  await rooms.getByTestId("go-inside").click();
+  await expect.poll(interior).toEqual({ id, open: 1, entered: true, rooms: ["f"], touched: ["f"] });
+  await expect(page.locator(".room-sign", { hasText: "f" })).toBeVisible();
+
+  // A room opens the viewer on its lines.
+  await rooms.getByTestId("room-item").click();
+  const viewer = page.getByTestId("file-viewer");
+  await expect(viewer.locator(".code-line.sel")).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+
+  // Esc steps back outside; Enter on the selected file goes in again.
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.evaluate(() => (window as any).__gitlands.store.getState().interior)).toBeNull();
+  await expect(rooms.getByTestId("go-inside")).toBeVisible();
+  await page.locator("canvas").focus().catch(() => {});
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await interior()).entered).toBe(true);
+});

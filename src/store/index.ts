@@ -1,15 +1,17 @@
 /** App state (zustand). Geometry lives in the layout client; camera pose in the rig. */
 import { create } from "zustand";
-import { HISTORY, LOD, WATCH, WORLD } from "../config";
+import { HISTORY, INTERIOR, LOD, WATCH, WORLD } from "../config";
 import { layoutClient } from "../layout/client";
 import { buildLayoutTree } from "../layout/weights";
 import { getBackend, type Backend } from "../lib/backend";
 import { remoteName, sameRepoPath } from "../lib/remote";
 export { remoteName, sameRepoPath };
+import { parseDiff } from "../lib/diff";
 import { nodeId } from "../lib/hash";
 import { newNote } from "../lib/notes";
 import { autoTour, parseTourFile, type Tour } from "../lib/tours";
 import type {
+  FileSymbols,
   CommitInfo,
   CompareResult,
   DepGraph,
@@ -27,6 +29,8 @@ import type {
   Worktree,
 } from "../lib/types";
 import { frameRadius, rig } from "../world/rig";
+import { topHeight } from "../world/lod";
+import { changedRanges, hasInterior } from "../world/rooms";
 import { loadSettings, prefersReducedMotion, saveSettings, type Settings } from "./settings";
 
 export type CompareMark = "added" | "removed" | "modified" | "renamed";
@@ -96,12 +100,20 @@ export interface AppState {
   /** The tour being taken and its current stop. */
   tour: { tour: Tour; index: number } | null;
   /** The read-only file viewer: which file, and code or diff. */
-  viewer: { path: string; tab: "code" | "diff"; staged: boolean } | null;
+  viewer: { path: string; tab: "code" | "diff"; staged: boolean; lines?: [number, number] } | null;
   /** Notes pinned to files and folders, and whether they're kept in the repo (shared). */
   notes: Note[];
   notesShared: boolean;
   /** git's user.name, signed on new notes. */
   notesAuthor: string | null;
+  /** The building we've gone inside ("interior"), if any. */
+  interior: (Sel & { path: string }) | null;
+  /** File outlines (rooms), by `symbolsKey`. */
+  symbols: Record<string, FileSymbols | "loading" | "error">;
+  /** Changed line ranges of working-tree files, for marking rooms with edits. */
+  roomChanges: Record<string, [number, number][]>;
+  /** A room picked in the outline or hovered on the map: lit up on the floor plan. */
+  roomFocus: { path: string; key: string } | null;
 
   init(): Promise<void>;
   openRepo(path: string, opts?: { push?: boolean }): Promise<void>;
@@ -124,7 +136,7 @@ export interface AppState {
   stagePaths(paths: string[]): Promise<void>;
   /** Unstage files or folders, keeping the edits. */
   unstagePaths(paths: string[]): Promise<void>;
-  openViewer(path: string, opts?: { tab?: "code" | "diff"; staged?: boolean }): void;
+  openViewer(path: string, opts?: { tab?: "code" | "diff"; staged?: boolean; lines?: [number, number] }): void;
   closeViewer(): void;
   loadNotes(): Promise<void>;
   addNote(path: string, text: string): Promise<void>;
@@ -132,6 +144,12 @@ export interface AppState {
   deleteNote(id: string): Promise<void>;
   /** Keep notes in the repo (`.gitlands/notes.json`, to commit) or only on this computer. */
   setNotesShared(shared: boolean): Promise<void>;
+  /** Read a file's rooms (at the commit on screen), and which of them have edits. */
+  loadSymbols(path: string): Promise<void>;
+  /** Go inside a file's building: the roof comes off and the camera moves in close. */
+  enterInterior(s: Sel): Promise<void>;
+  exitInterior(): void;
+  setRoomFocus(f: { path: string; key: string } | null): void;
   back(): Promise<void>;
   rescan(): Promise<void>;
   refreshStatus(): Promise<void>;
@@ -310,6 +328,10 @@ export const useApp = create<AppState>((set, get) => {
     notes: [],
     notesShared: false,
     notesAuthor: null,
+    interior: null,
+    symbols: {},
+    roomChanges: {},
+    roomFocus: null,
 
     async init() {
       const backend = await getBackend();
@@ -363,6 +385,10 @@ export const useApp = create<AppState>((set, get) => {
           changes: [],
           notes: [],
           notesShared: false,
+          interior: null,
+          symbols: {},
+          roomChanges: {},
+          roomFocus: null,
           loading: null,
         }));
         depsStale = false;
@@ -525,7 +551,7 @@ export const useApp = create<AppState>((set, get) => {
       const entry = get().changes.find((c) => c.path === path);
       // A diff of a file with only staged changes shows the staged ones.
       const staged = opts.staged ?? (!!entry && entry.staged && !entry.unstaged);
-      set({ viewer: { path, tab: opts.tab ?? "code", staged } });
+      set({ viewer: { path, tab: opts.tab ?? "code", staged, lines: opts.lines } });
     },
 
     closeViewer() {
@@ -583,7 +609,7 @@ export const useApp = create<AppState>((set, get) => {
         const snap = await backend.openRepo(root, scanOptions(settings));
         const statuses = new Map<string, FileStatus>();
         for (const n of Object.values(snap.nodes)) if (n.status && n.status !== "clean") statuses.set(n.id, n.status);
-        set((s) => ({ live: snap, statuses, statusVersion: s.statusVersion + 1 }));
+        set((s) => ({ live: snap, statuses, statusVersion: s.statusVersion + 1, symbols: dropLive(s.symbols), roomChanges: {} }));
         if (timeIndex === null && !compare) showSnapshot(snap);
         // Shared notes may have come in with a pull.
         void get().loadNotes();
@@ -609,7 +635,7 @@ export const useApp = create<AppState>((set, get) => {
         }
         // A file that was untracked/deleted and now is gone/back also changes the tree.
         for (const [id, st] of get().statuses) if ((st === "untracked" || st === "deleted") && !statuses.has(id)) structural = true;
-        set((s) => ({ statuses, statusVersion: s.statusVersion + 1, changes: report.entries }));
+        set((s) => ({ statuses, statusVersion: s.statusVersion + 1, changes: report.entries, symbols: dropLive(s.symbols), roomChanges: {} }));
         if (structural) {
           if (rescanTimer) clearTimeout(rescanTimer);
           await get().rescan();
@@ -718,6 +744,8 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     select(s) {
+      const inside = get().interior;
+      if (inside && (s?.id !== inside.id || s.world !== inside.world)) set({ interior: null, roomFocus: null });
       set({ selection: s });
       if (s) {
         const w = get().worlds.find((x) => x.id === s.world);
@@ -749,6 +777,62 @@ export const useApp = create<AppState>((set, get) => {
       }
       if (opts.pin) set({ pin: s });
       if (opts.select !== false) get().select(s);
+    },
+
+    async loadSymbols(path) {
+      const s = get();
+      const { backend, root } = s;
+      const rev = currentRev(s);
+      const key = symbolsKey(rev, path);
+      if (!backend || !root || s.symbols[key]) return;
+      set((x) => ({ symbols: { ...x.symbols, [key]: "loading" } }));
+      try {
+        const f = await backend.getSymbols(root, path, rev);
+        if (get().root === root) set((x) => ({ symbols: { ...x.symbols, [key]: f } }));
+      } catch {
+        if (get().root === root) set((x) => ({ symbols: { ...x.symbols, [key]: "error" } }));
+      }
+      const entry = rev ? undefined : get().changes.find((c) => c.path === path);
+      if (!entry) return;
+      try {
+        const diffs = await Promise.all([entry.staged ? backend.getDiff(root, path, true) : null, entry.unstaged ? backend.getDiff(root, path, false) : null]);
+        const ranges = diffs.flatMap((d) => (d?.text ? changedRanges(parseDiff(d.text).rows) : []));
+        if (get().root === root) set((x) => ({ roomChanges: { ...x.roomChanges, [path]: ranges } }));
+      } catch {
+        // No marks; the rooms still show.
+      }
+    },
+
+    async enterInterior(s) {
+      const w = get().worlds.find((x) => x.id === s.world);
+      const node = w?.snapshot.nodes[s.id];
+      // Only files in a language we can read have rooms.
+      if (!w || !node || node.kind !== "file" || !hasInterior(node.path)) return get().flyTo(s);
+      get().select(s);
+      set({ interior: { ...s, path: node.path }, roomFocus: null });
+      void get().loadSymbols(node.path);
+      await layoutClient().ensure(s.world, [s.id]);
+      const wl = layoutClient().worlds.get(s.world);
+      const b = wl?.buildings.get(s.id);
+      const floor = topHeight(wl?.regions.get(b?.region ?? "")?.depth ?? 1);
+      // Center the floor in the part of the map the side panel doesn't cover.
+      const canvas = document.querySelector(".scene canvas")?.getBoundingClientRect();
+      const panel = document.querySelector('[data-testid="side-panel"]')?.getBoundingClientRect();
+      const shiftPx = canvas && panel ? Math.max(0, canvas.right - panel.left) / 2 : 0;
+      if (b && get().interior?.id === s.id) rig.flyTo(w.offset[0] + b.x, w.offset[1] + b.y, b.size * INTERIOR.frame, { height: floor, shiftPx });
+    },
+
+    exitInterior() {
+      const inside = get().interior;
+      if (!inside) return;
+      set({ interior: null, roomFocus: null });
+      void get().flyTo(inside);
+    },
+
+    setRoomFocus(f) {
+      const cur = get().roomFocus;
+      if (cur?.key === f?.key && cur?.path === f?.path) return;
+      set({ roomFocus: f });
     },
 
     flyHome() {
@@ -816,6 +900,20 @@ export const useApp = create<AppState>((set, get) => {
     },
   };
 });
+
+/** The commit the map shows (time travel or compare), or undefined for the working tree. */
+export function currentRev(s: Pick<AppState, "timeIndex" | "timeline" | "compare">): string | undefined {
+  return s.timeIndex !== null ? s.timeline[s.timeIndex]?.sha : (s.compare?.head ?? undefined);
+}
+
+export function symbolsKey(rev: string | undefined, path: string): string {
+  return `${rev ?? ""}|${path}`;
+}
+
+/** Forget working-tree outlines (files changed); outlines at commits never change. */
+function dropLive(symbols: AppState["symbols"]): AppState["symbols"] {
+  return Object.fromEntries(Object.entries(symbols).filter(([k]) => !k.startsWith("|")));
+}
 
 /** The downloaded repo the app is showing, if it is one. */
 export function currentRemote(s: Pick<AppState, "root" | "remotes">): RemoteRepo | undefined {

@@ -4,7 +4,9 @@ import { authorColor } from "../lib/palette";
 import { nodeId } from "../lib/hash";
 import { useApp } from "../store";
 import { neighbors, type Neighbor } from "../world/routes";
+import { hasInterior } from "../world/rooms";
 import { NotesSection } from "./Notes";
+import { RoomsSection } from "./Rooms";
 import { fmtBytes, fmtDate, relTime } from "./hooks";
 
 const SHOWN = 8;
@@ -205,6 +207,7 @@ export function SidePanel() {
           )}
         </section>
       )}
+      {canView && hasInterior(node.path) && <RoomsSection sel={sel} path={node.path} />}
       {w.kind === "main" && <NotesSection path={node.path} isDir={node.kind === "dir"} />}
       {routes && (
         <section className="routes" data-testid="trade-routes">

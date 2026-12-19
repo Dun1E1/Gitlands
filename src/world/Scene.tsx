@@ -6,6 +6,7 @@ import { useApp } from "../store";
 import { Buildings } from "./Buildings";
 import { Controls } from "./Controls";
 import { Extras } from "./Extras";
+import { Interior } from "./Interior";
 import { FrameDriver } from "./FrameDriver";
 import { Labels } from "./Labels";
 import { NotePins } from "./NotePins";
@@ -39,6 +40,7 @@ export function Scene() {
         <Sea />
         <Terrain />
         <Buildings />
+        <Interior container={overlay} />
         <Extras />
         <Traffic />
         <Routes />

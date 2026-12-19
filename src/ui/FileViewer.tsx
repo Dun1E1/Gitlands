@@ -3,7 +3,7 @@
  * has changes. Shows the working tree, or the file as it was while time travelling. There is
  * deliberately no way to edit here; "Open in editor" hands off to the real editor.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { parseDiff, type DiffRow } from "../lib/diff";
 import { highlightLines, type Token } from "../lib/highlight";
 import type { FileContent, FileDiff } from "../lib/types";
@@ -29,7 +29,8 @@ function Tokens({ tokens, text }: { tokens?: Token[]; text: string }) {
   );
 }
 
-function CodeView({ content }: { content: FileContent }) {
+/** `lines`: a range to pick out and scroll to (a room of the file's interior). */
+function CodeView({ content, lines: focus }: { content: FileContent; lines?: [number, number] }) {
   const lines = useMemo(() => {
     const t = content.text ?? "";
     const all = t.split("\n");
@@ -37,7 +38,15 @@ function CodeView({ content }: { content: FileContent }) {
     return all;
   }, [content]);
   const [tokens, setTokens] = useState<Token[][] | null>(null);
-  const [sel, setSel] = useState<[number, number] | null>(null);
+  const [sel, setSel] = useState<[number, number] | null>(focus ?? null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    setSel(focus);
+    // Put the range's first line near the top, with a little of what comes before.
+    const row = box.current?.querySelector<HTMLElement>(`[data-line="${Math.max(1, focus[0] - 2)}"]`);
+    row?.scrollIntoView({ block: "start" });
+  }, [focus?.[0], focus?.[1], content]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let alive = true;
     setTokens(null);
@@ -53,12 +62,12 @@ function CodeView({ content }: { content: FileContent }) {
   const pick = (n: number, range: boolean) => setSel(range && sel ? [Math.min(sel[0], n), Math.max(sel[0], n)] : [n, n]);
   return (
     <>
-      <div className="code" role="table" aria-label={`${content.path} contents`} data-testid="viewer-code">
+      <div className="code" role="table" aria-label={`${content.path} contents`} data-testid="viewer-code" ref={box}>
         {shown.map((line, i) => {
           const n = i + 1;
           const on = sel && n >= sel[0] && n <= sel[1];
           return (
-            <div key={n} className={`code-line ${on ? "sel" : ""}`} role="row">
+            <div key={n} className={`code-line ${on ? "sel" : ""}`} role="row" data-line={n}>
               <span className="ln" role="rowheader" onClick={(e) => pick(n, e.shiftKey)} title="Highlight this line (Shift: a range)">
                 {n}
               </span>
@@ -262,7 +271,7 @@ export function FileViewer() {
             ) : content.state === "error" ? (
               <p className="viewer-note">{content.message}</p>
             ) : (
-              <CodeView content={content.value} />
+              <CodeView content={content.value} lines={viewer?.lines} />
             )
           ) : diff.state === "loading" ? (
             <p className="viewer-note">

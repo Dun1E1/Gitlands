@@ -5,6 +5,7 @@ import { authorColor, PALETTES } from "../lib/palette";
 import type { StatusEntry } from "../lib/types";
 import { useApp } from "../store";
 import { DEFAULT_EXCLUDED } from "../store/settings";
+import { KIND_LABELS, ROOM_COLORS } from "../world/rooms";
 import { ROUTE_COLORS } from "../world/routes";
 import { relTime } from "./hooks";
 
@@ -192,6 +193,19 @@ export function LegendPanel() {
         </ul>
       </section>
       <section>
+        <h3>🚪 Interiors</h3>
+        <ul className="legend">
+          <li>Go inside a file (double-click it, or zoom right in) to see its rooms</li>
+          {(["class", "interface", "type", "function", "method", "constant"] as const).map((k) => (
+            <li key={k}>
+              <i className="swatch" style={{ background: ROOM_COLORS[k] }} /> {KIND_LABELS[k]}
+              {k === "class" ? " (methods are rooms inside it)" : ""}
+            </li>
+          ))}
+          <li>✎ A room with uncommitted edits · click a room to read it</li>
+        </ul>
+      </section>
+      <section>
         <h3>🛤 Trade routes = imports</h3>
         <ul className="legend">
           <li>
@@ -215,7 +229,7 @@ export function LegendPanel() {
             <kbd>WASD</kbd>/<kbd>Arrows</kbd> pan · <kbd>+</kbd>/<kbd>-</kbd> zoom · <kbd>Q</kbd>/<kbd>E</kbd> rotate
           </li>
           <li>
-            <kbd>Double-click</kbd>/<kbd>Enter</kbd> fly in · <kbd>Esc</kbd>/<kbd>Backspace</kbd> fly out
+            <kbd>Double-click</kbd>/<kbd>Enter</kbd> fly in (or go inside a file) · <kbd>Esc</kbd>/<kbd>Backspace</kbd> fly out
           </li>
           <li>
             <kbd>N</kbd>/<kbd>P</kbd> next/previous place · <kbd>Ctrl K</kbd> fast travel

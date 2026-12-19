@@ -12,19 +12,28 @@ import { isDistrictId } from "../layout/weights";
 import { useApp } from "../store";
 import { dirIdOf } from "./colors";
 import { isletsOf } from "./islets";
+import { interiorView, openRoom, roomHit } from "./Interior";
 import { groundAt, pick, topHeight } from "./lod";
 import { pointer } from "./pointer";
 import { frameRadius, rig } from "./rig";
+import type { Room } from "./rooms";
 import { viewState } from "./viewState";
 
 interface Hit {
   world: string;
   id: string;
-  kind: "building" | "region" | "islet";
+  kind: "building" | "region" | "islet" | "room";
   path?: string;
+  room?: Room;
 }
 
 export function hitTest(cam: PerspectiveCamera, ndcX: number, ndcY: number): Hit | null {
+  // An open building's rooms come first (its floor sits on its region's ground).
+  if (interiorView.foot && interiorView.open > 0.5) {
+    const f = groundAt(cam, ndcX, ndcY, interiorView.y);
+    const room = f && roomHit(f.x, f.z);
+    if (room) return { world: interiorView.world, id: interiorView.id, kind: "room", path: interiorView.path, room };
+  }
   const g = groundAt(cam, ndcX, ndcY, topHeight(1));
   if (!g) return null;
   const st = useApp.getState();
@@ -124,7 +133,9 @@ export function Controls() {
         return;
       }
       const hit = hitTest(cam, n.x, n.y);
-      useApp.getState().setHover(hit && hit.kind !== "islet" ? { world: hit.world, id: hit.id } : null);
+      const st = useApp.getState();
+      st.setHover(hit && hit.kind !== "islet" && hit.kind !== "room" ? { world: hit.world, id: hit.id } : null);
+      st.setRoomFocus(hit?.room && hit.path ? { path: hit.path, key: hit.room.key } : null);
       el.style.cursor = hit ? "pointer" : "grab";
     };
 
@@ -138,6 +149,7 @@ export function Controls() {
       const hit = hitTest(cam, n.x, n.y);
       const st = useApp.getState();
       if (!hit) st.select(null);
+      else if (hit.room) openRoom(hit.room);
       else if (hit.kind !== "islet") st.select({ world: hit.world, id: hit.id });
     };
 
@@ -151,7 +163,9 @@ export function Controls() {
         if (w && hit.path) void st.openRepo(`${w.root}/${hit.path}`, { push: true });
         return;
       }
-      void st.flyTo({ world: hit.world, id: hit.id });
+      if (hit.room) return;
+      if (hit.kind === "building") void st.enterInterior({ world: hit.world, id: hit.id });
+      else void st.flyTo({ world: hit.world, id: hit.id });
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -210,12 +224,16 @@ export function Controls() {
           break;
         case "Enter": {
           const target = st.selection ?? st.hover;
-          if (target) void st.flyTo(target);
+          if (!target) break;
+          // A file: go inside it; a folder: fly to it.
+          if (st.worlds.find((w) => w.id === target.world)?.snapshot.nodes[target.id]?.kind === "file") void st.enterInterior(target);
+          else void st.flyTo(target);
           break;
         }
         case "Escape":
         case "Backspace":
-          flyOut();
+          if (st.interior) st.exitInterior();
+          else flyOut();
           break;
         case "n":
         case "N":
