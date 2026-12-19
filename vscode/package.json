@@ -2,8 +2,8 @@
   "name": "gitlands",
   "displayName": "Gitlands",
   "description": "See your repository as a cozy, zoomable world map, right next to your code.",
-  "version": "0.3.2",
-  "publisher": "gitlands",
+  "version": "0.3.3",
+  "publisher": "YuvalDunye",
   "private": true,
   "license": "MIT",
   "icon": "icon.png",
@@ -65,7 +65,7 @@
   "scripts": {
     "build": "tsc -p .",
     "watch": "tsc -p . --watch",
-    "package": "vsce package --no-dependencies --skip-license"
+    "package": "node node_modules/@vscode/vsce/vsce package --no-dependencies --skip-license"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

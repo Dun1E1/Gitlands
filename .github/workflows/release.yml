@@ -84,7 +84,7 @@ jobs:
           (cd vscode && pnpm install --frozen-lockfile --ignore-workspace && pnpm build)
           pack() {
             (cd vscode && node scripts/stage.mjs "../$1" ../dist "$GITHUB_REF_NAME" &&
-              npx vsce package --no-dependencies --skip-license --target "$2" -o "../gitlands-vscode-$2.vsix")
+              node node_modules/@vscode/vsce/vsce package --no-dependencies --skip-license --target "$2" -o "../gitlands-vscode-$2.vsix")
           }
           case "$RUNNER_OS" in
             Windows) headless; pack src-tauri/target/headless/release/gitlands.exe win32-x64 ;;
