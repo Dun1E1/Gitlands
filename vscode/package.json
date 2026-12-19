@@ -2,7 +2,7 @@
   "name": "gitlands",
   "displayName": "Gitlands",
   "description": "See your repository as a cozy, zoomable world map, right next to your code.",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "publisher": "YuvalDunye",
   "private": true,
   "license": "MIT",
