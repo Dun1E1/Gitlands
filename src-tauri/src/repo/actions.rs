@@ -106,6 +106,41 @@ pub fn read_file(root: &Path, path: &str, rev: Option<String>) -> Result<FileCon
     Ok(content(path, None, data, meta.len()))
 }
 
+/// Images bigger than this aren't shown in a Markdown preview.
+const MAX_IMAGE: usize = 8 * 1024 * 1024;
+
+/// An image in the repo as a `data:` URL, for Markdown previews (working tree, or at `rev`).
+pub fn read_image(root: &Path, path: &str, rev: Option<String>) -> Result<String> {
+    use base64::Engine;
+    let path = check_path(path)?;
+    let ext = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let mime = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        // Shown with <img>, where an SVG's scripts never run.
+        "svg" => "image/svg+xml",
+        _ => bail!("{path} isn't an image"),
+    };
+    let data = match rev.as_deref() {
+        Some(r) if r.starts_with('-') || r.contains(':') => bail!("not a commit: {r}"),
+        Some(r) => git_raw(root, &["show", &format!("{r}:{path}")]).with_context(|| format!("{path} didn't exist at {r}"))?,
+        None => {
+            let mut data = Vec::new();
+            std::fs::File::open(root.join(path)).with_context(|| format!("{path} isn't on disk"))?.take(MAX_IMAGE as u64 + 1).read_to_end(&mut data)?;
+            data
+        }
+    };
+    if data.len() > MAX_IMAGE {
+        bail!("{path} is too big to preview");
+    }
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(data)))
+}
+
 fn untracked(root: &Path, path: &str) -> bool {
     git_opt(root, &["ls-files", "--others", "--exclude-standard", "--", &literal(path)]).is_some_and(|s| !s.trim().is_empty())
 }
@@ -234,6 +269,10 @@ mod tests {
         let bin = read_file(root, "img.bin", None).unwrap();
         assert!(bin.binary && bin.text.is_none() && bin.size == 4);
         assert!(read_file(root, "../outside.txt", None).is_err());
+        std::fs::write(root.join("dot.png"), [137u8, 80, 78, 71]).unwrap();
+        assert_eq!(read_image(root, "dot.png", None).unwrap(), "data:image/png;base64,iVBORw==");
+        assert!(read_image(root, "src/a.ts", None).is_err());
+        assert!(read_image(root, "../x.png", None).is_err());
         assert!(read_file(root, "src/a.ts", Some("--output=x".into())).is_err());
         assert!(stage_paths(root, &["../x".into()]).is_err());
     }

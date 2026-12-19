@@ -1293,6 +1293,151 @@ kbd {
   align-items: center;
   gap: 8px;
 }
+/* Rendered Markdown, GitHub-like */
+.markdown-body {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 22px 32px 40px;
+  color: #1f2328;
+  font-size: 15px;
+  line-height: 1.6;
+  word-wrap: break-word;
+}
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+.markdown-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.4em 0 0.6em;
+  font-weight: 650;
+  line-height: 1.25;
+  scroll-margin-top: 12px;
+}
+.markdown-body h1 {
+  font-size: 1.9em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid #d1d9e0b3;
+}
+.markdown-body h2 {
+  font-size: 1.45em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid #d1d9e0b3;
+}
+.markdown-body h3 {
+  font-size: 1.2em;
+}
+.markdown-body h4 {
+  font-size: 1em;
+}
+.markdown-body :is(h5, h6) {
+  font-size: 0.9em;
+  color: #59636e;
+}
+.markdown-body :is(p, ul, ol, blockquote, table, pre, details) {
+  margin: 0 0 16px;
+}
+.markdown-body :is(ul, ol) {
+  padding-left: 2em;
+}
+.markdown-body li + li {
+  margin-top: 0.25em;
+}
+.markdown-body li > :is(ul, ol) {
+  margin: 0.25em 0 0;
+}
+.markdown-body li.task-list-item {
+  list-style: none;
+}
+.markdown-body li.task-list-item input {
+  margin: 0 0.4em 0 -1.4em;
+  vertical-align: middle;
+}
+.markdown-body a {
+  color: #0969da;
+  text-decoration: none;
+  cursor: pointer;
+}
+.markdown-body a:hover {
+  text-decoration: underline;
+}
+.markdown-body blockquote {
+  padding: 0 1em;
+  color: #59636e;
+  border-left: 0.25em solid #d1d9e0;
+}
+.markdown-body hr {
+  height: 0.25em;
+  margin: 24px 0;
+  border: 0;
+  background: #d1d9e0;
+}
+.markdown-body img {
+  max-width: 100%;
+  box-sizing: content-box;
+}
+.markdown-body :not(pre) > code {
+  font-family: var(--mono);
+  font-size: 85%;
+  padding: 0.2em 0.4em;
+  border-radius: 6px;
+  background: #818b981f;
+}
+.markdown-body pre {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 14px 16px;
+  overflow: auto;
+  border-radius: 6px;
+  background: #f6f8fa;
+}
+.markdown-body pre code {
+  font-family: inherit;
+}
+.markdown-body pre code > div {
+  white-space: pre;
+  min-height: 1.5em;
+}
+.markdown-body table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow: auto;
+  border-collapse: collapse;
+}
+.markdown-body :is(th, td) {
+  padding: 6px 13px;
+  border: 1px solid #d1d9e0;
+}
+.markdown-body th {
+  font-weight: 600;
+}
+.markdown-body tr:nth-child(2n) {
+  background: #f6f8fa;
+}
+.markdown-body kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 2px 5px;
+  border: 1px solid #d1d9e0;
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: #f6f8fa;
+}
+.markdown-body .md-img-missing {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 13px;
+  color: #59636e;
+  border: 1px dashed #d1d9e0;
+  border-radius: 6px;
+}
+.markdown-body .md-img-loading {
+  display: inline-block;
+  width: 24px;
+  height: 16px;
+  border-radius: 4px;
+  background: #f0f2f4;
+}
 /* GitHub-like code listing */
 .code {
   font-family: var(--mono);

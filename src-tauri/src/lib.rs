@@ -25,6 +25,7 @@ pub fn run(launch_path: Option<String>) {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let handle = app.handle().clone();
             api::set_event_sink(Arc::new(move |ev: types::RepoEvent| {
@@ -67,6 +68,7 @@ pub fn run(launch_path: Option<String>) {
             commands::get_diff,
             commands::read_file,
             commands::get_symbols,
+            commands::read_image,
             commands::load_notes,
             commands::save_notes,
         ])

@@ -142,6 +142,11 @@ pub async fn get_symbols(root: String, path: String, rev: Option<String>) -> R<F
 }
 
 #[tauri::command]
+pub async fn read_image(root: String, path: String, rev: Option<String>) -> R<String> {
+    blocking(move || api::read_image(&root, &path, rev)).await
+}
+
+#[tauri::command]
 pub async fn load_notes(root: String) -> R<NotesFile> {
     blocking(move || api::load_notes(&root)).await
 }

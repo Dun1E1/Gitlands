@@ -1,5 +1,6 @@
 /** App state (zustand). Geometry lives in the layout client; camera pose in the rig. */
 import { create } from "zustand";
+import { isMarkdown } from "../lib/markdown";
 import { HISTORY, INTERIOR, LOD, WATCH, WORLD } from "../config";
 import { layoutClient } from "../layout/client";
 import { buildLayoutTree } from "../layout/weights";
@@ -100,7 +101,7 @@ export interface AppState {
   /** The tour being taken and its current stop. */
   tour: { tour: Tour; index: number } | null;
   /** The read-only file viewer: which file, and code or diff. */
-  viewer: { path: string; tab: "code" | "diff"; staged: boolean; lines?: [number, number] } | null;
+  viewer: { path: string; tab: "code" | "diff" | "preview"; staged: boolean; lines?: [number, number] } | null;
   /** Notes pinned to files and folders, and whether they're kept in the repo (shared). */
   notes: Note[];
   notesShared: boolean;
@@ -136,7 +137,7 @@ export interface AppState {
   stagePaths(paths: string[]): Promise<void>;
   /** Unstage files or folders, keeping the edits. */
   unstagePaths(paths: string[]): Promise<void>;
-  openViewer(path: string, opts?: { tab?: "code" | "diff"; staged?: boolean; lines?: [number, number] }): void;
+  openViewer(path: string, opts?: { tab?: "code" | "diff" | "preview"; staged?: boolean; lines?: [number, number] }): void;
   closeViewer(): void;
   loadNotes(): Promise<void>;
   addNote(path: string, text: string): Promise<void>;
@@ -551,7 +552,9 @@ export const useApp = create<AppState>((set, get) => {
       const entry = get().changes.find((c) => c.path === path);
       // A diff of a file with only staged changes shows the staged ones.
       const staged = opts.staged ?? (!!entry && entry.staged && !entry.unstaged);
-      set({ viewer: { path, tab: opts.tab ?? "code", staged, lines: opts.lines } });
+      // Markdown opens rendered, unless asked for its code (or lines of it).
+      const tab = opts.tab ?? (isMarkdown(path) && !opts.lines ? "preview" : "code");
+      set({ viewer: { path, tab, staged, lines: opts.lines } });
     },
 
     closeViewer() {

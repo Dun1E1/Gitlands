@@ -416,3 +416,63 @@ test("go inside a file: its functions are rooms, and a room opens its code", asy
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await interior()).entered).toBe(true);
 });
+
+test("Markdown files open as a rendered preview, with working links and images", async ({ page }) => {
+  const guide = join(E2E_REPO, "A", "B", "guide.md");
+  const image = join(E2E_REPO, "A", "B", "dot.png");
+  writeFileSync(image, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64"));
+  writeFileSync(
+    guide,
+    [
+      "# Guide",
+      "",
+      "See the [notes](notes.md) and [the top](#guide).",
+      "",
+      "| Region | Files |",
+      "| --- | --- |",
+      "| B | 2 |",
+      "",
+      "- [x] done",
+      "- [ ] to do",
+      "",
+      "![a dot](dot.png)",
+      "",
+      "```ts",
+      "const answer: number = 42;",
+      "```",
+      "",
+      '<script>window.__pwned = true</script><img src="x" onerror="window.__pwned = true">',
+      "",
+    ].join("\n"),
+  );
+  try {
+    await openApp(page);
+    await page.evaluate(() => (window as any).__gitlands.store.getState().openViewer("A/B/guide.md"));
+    const viewer = page.getByTestId("file-viewer");
+    const preview = viewer.getByTestId("viewer-preview");
+
+    // Rendered, not raw: headings, tables, task lists, the repo's own image, colored code.
+    await expect(viewer.getByTestId("viewer-tab-preview")).toHaveAttribute("aria-selected", "true");
+    await expect(preview.locator("h1#guide")).toHaveText("Guide");
+    await expect(preview.locator("td")).toHaveText(["B", "2"]);
+    await expect(preview.locator("input[type=checkbox]")).toHaveCount(2);
+    await expect(preview.locator('img[alt="a dot"]')).toHaveAttribute("src", /^data:image\/png;base64,/);
+    await expect(preview.locator("pre span[style*=color]").first()).toBeVisible();
+    // Raw HTML is sanitized: no scripts, no event handlers.
+    await expect(preview.locator("script")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).__pwned)).toBeUndefined();
+
+    // The Code tab still shows the source.
+    await viewer.getByTestId("viewer-tab-code").click();
+    await expect(viewer.getByTestId("viewer-code")).toContainText("# Guide");
+    await viewer.getByTestId("viewer-tab-preview").click();
+
+    // A link to another Markdown file opens it in the viewer, rendered too.
+    await preview.getByRole("link", { name: "notes" }).click();
+    await expect(viewer.locator(".viewer-title .path")).toHaveText("A/B/notes.md");
+    await expect(viewer.getByTestId("viewer-preview")).toContainText("Notes for region B.");
+  } finally {
+    rmSync(guide, { force: true });
+    rmSync(image, { force: true });
+  }
+});

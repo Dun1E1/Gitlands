@@ -3,31 +3,22 @@
  * has changes. Shows the working tree, or the file as it was while time travelling. There is
  * deliberately no way to edit here; "Open in editor" hands off to the real editor.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { parseDiff, type DiffRow } from "../lib/diff";
 import { highlightLines, type Token } from "../lib/highlight";
+import { isMarkdown } from "../lib/markdown";
 import type { FileContent, FileDiff } from "../lib/types";
 import { useApp } from "../store";
 import { fmtBytes } from "./hooks";
+import { Tokens } from "./Tokens";
+
+/** The Markdown renderer loads the first time a preview opens. */
+const MarkdownView = lazy(() => import("./MarkdownView"));
 
 /** Longer files show their first lines only (the browser slows down beyond this). */
 const MAX_LINES = 10_000;
 
 type Load<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ok"; value: T };
-
-function Tokens({ tokens, text }: { tokens?: Token[]; text: string }) {
-  if (!tokens) return <>{text || "​"}</>;
-  if (!tokens.length) return <>{"​"}</>;
-  return (
-    <>
-      {tokens.map((t, i) => (
-        <span key={i} style={{ color: t.color, fontStyle: t.style && t.style & 1 ? "italic" : undefined, fontWeight: t.style && t.style & 2 ? 600 : undefined }}>
-          {t.text}
-        </span>
-      ))}
-    </>
-  );
-}
 
 /** `lines`: a range to pick out and scroll to (a room of the file's interior). */
 function CodeView({ content, lines: focus }: { content: FileContent; lines?: [number, number] }) {
@@ -150,7 +141,8 @@ export function FileViewer() {
 
   const path = viewer?.path ?? "";
   const entry = rev ? undefined : changes.find((c) => c.path === path);
-  const tab = viewer?.tab === "diff" && entry ? "diff" : "code";
+  const markdown = isMarkdown(path);
+  const tab = viewer?.tab === "diff" && entry ? "diff" : viewer?.tab === "preview" && markdown ? "preview" : "code";
   const staged = !!viewer?.staged;
 
   // The file's text (again after changes on disk, so the view stays current).
@@ -242,7 +234,12 @@ export function FileViewer() {
           </div>
         </header>
         <nav className="viewer-tabs" role="tablist">
-          <button role="tab" aria-selected={tab === "code"} className={tab === "code" ? "on" : ""} onClick={() => open(path, { tab: "code", staged })}>
+          {markdown && (
+            <button role="tab" aria-selected={tab === "preview"} className={tab === "preview" ? "on" : ""} onClick={() => open(path, { tab: "preview", staged })} data-testid="viewer-tab-preview">
+              Preview
+            </button>
+          )}
+          <button role="tab" aria-selected={tab === "code"} className={tab === "code" ? "on" : ""} onClick={() => open(path, { tab: "code", staged })} data-testid="viewer-tab-code">
             Code
           </button>
           {entry && (
@@ -263,13 +260,24 @@ export function FileViewer() {
           {tab === "diff" && diff.state === "ok" && <DiffStats text={diff.value.text} />}
         </nav>
         <div className="viewer-body">
-          {tab === "code" ? (
+          {tab !== "diff" ? (
             content.state === "loading" ? (
               <p className="viewer-note">
                 <span className="spinner" /> Opening {name}…
               </p>
             ) : content.state === "error" ? (
               <p className="viewer-note">{content.message}</p>
+            ) : tab === "preview" && !content.value.binary ? (
+              <Suspense
+                fallback={
+                  <p className="viewer-note">
+                    <span className="spinner" /> Rendering {name}…
+                  </p>
+                }
+              >
+                <MarkdownView text={content.value.text ?? ""} path={path} rev={rev} />
+                {content.value.truncated && <p className="viewer-note">Only the beginning of this {fmtBytes(content.value.size)} file is shown. Open it in your editor to see the rest.</p>}
+              </Suspense>
             ) : (
               <CodeView content={content.value} lines={viewer?.lines} />
             )

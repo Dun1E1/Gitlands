@@ -131,6 +131,11 @@ pub fn get_symbols(root: &str, path: &str, rev: Option<String>) -> Result<FileSy
     crate::symbols::get_symbols(&root_of(root)?, path, rev)
 }
 
+/// An image from the repo as a data: URL (Markdown previews).
+pub fn read_image(root: &str, path: &str, rev: Option<String>) -> Result<String> {
+    actions::read_image(&root_of(root)?, path, rev)
+}
+
 pub fn load_notes(root: &str) -> Result<NotesFile> {
     crate::notes::load_notes(&root_of(root)?)
 }
@@ -308,6 +313,7 @@ pub fn dispatch(cmd: &str, args: Value) -> Result<Value> {
         "get_diff" => json!(get_diff(&root()?, &req(a.path.clone(), "path")?, a.staged.unwrap_or(false))?),
         "read_file" => json!(read_file(&root()?, &req(a.path.clone(), "path")?, a.rev.clone())?),
         "get_symbols" => json!(get_symbols(&root()?, &req(a.path.clone(), "path")?, a.rev.clone())?),
+        "read_image" => json!(read_image(&root()?, &req(a.path.clone(), "path")?, a.rev.clone())?),
         "load_notes" => json!(load_notes(&root()?)?),
         "save_notes" => json!(save_notes(&root()?, req(a.notes.clone(), "notes")?, a.shared.unwrap_or(false))?),
         "read_tour_file" => json!(read_tour_file(&root()?)?),
