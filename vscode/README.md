@@ -1,29 +1,41 @@
-# Gitlands for VS Code (prototype)
+# Gitlands for VS Code
 
-Shows the repository open in VS Code as the Gitlands map, in a panel beside your code.
+See your repository as a cozy, zoomable world map, right next to your code. Folders are lands,
+sub-folders are regions and towns, and files are buildings. Live `git status` shows up on the map:
+scaffolding on modified files, flags on staged ones, blueprints for new files.
 
-- **Gitlands: Open Map** (command palette) opens it.
-- The map follows the file you are editing (setting `gitlands.followActiveEditor`).
-- "Open in editor" on the map opens the file in VS Code; "Reveal" shows it in the Explorer.
-- **Gitlands: Show This File on the Map** is also in the editor tab and Explorer context menus.
+## Using it
+
+- Run **Gitlands: Open Map** from the command palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
+- The map flies to the file you are editing. Turn this off with `gitlands.followActiveEditor`.
+- Click a building, then **Open in editor**: the file opens beside the map. **Reveal** shows it in
+  the Explorer.
+- Right-click a file in the Explorer or an editor tab: **Show This File on the Map**.
+
+Everything the desktop app does works here too: time travel through history, compare branches,
+trade routes between files that import each other, notes on the map, tours, and going inside a
+file to see its functions as rooms.
+
+Gitlands needs `git` on your PATH.
 
 ## How it works
 
-The extension starts `gitlands --serve <folder> --port 0 --static <web UI>` with a random
-`GITLANDS_TOKEN`, then shows the server's page in an iframe inside a webview. The API refuses
-calls without the token, so other web pages can't read the repo through the local port. In
-remote windows (SSH, WSL, Codespaces) the extension runs next to the repo and VS Code forwards
-the port.
+The extension runs a small local server (`gitlands --serve`) for the repository and shows its map
+in a panel. The server listens on 127.0.0.1 only and requires a secret token for every call, so
+other web pages can't read your repository through it. In remote windows (SSH, WSL, Codespaces)
+the server runs next to the repository and VS Code forwards it.
 
-## Try it from this repo
+## Settings
 
-```sh
-pnpm build                                   # the web UI → dist/
-pnpm tauri build --no-bundle                 # or a debug build: node scripts/cargo.mjs build --manifest-path src-tauri/Cargo.toml
-cd vscode && pnpm install --ignore-workspace && pnpm build
-code --extensionDevelopmentPath="$PWD" ../fixtures/demo
-```
+| Setting | Default | |
+| --- | --- | --- |
+| `gitlands.followActiveEditor` | `true` | Fly the map to the file you are editing. |
+| `gitlands.serverPath` | (bundled) | Use another `gitlands` binary. |
 
-Or open the `vscode/` folder in VS Code and press F5. While developing, the extension uses
-`../src-tauri/target/{release,debug}/gitlands` and `../dist`; a packaged extension would carry
-them in `bin/` and `web/`.
+## Developing
+
+From the Gitlands repository: `pnpm build` (the web UI), then build the binary
+(`node scripts/cargo.mjs build --release --manifest-path src-tauri/Cargo.toml`), then in `vscode/`:
+`pnpm install --ignore-workspace && pnpm build`, and press F5 (or
+`code --extensionDevelopmentPath="$PWD" ../fixtures/demo`). While developing, the extension uses
+`../src-tauri/target/{release,debug}/gitlands` and `../dist`.

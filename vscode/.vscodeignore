@@ -1,0 +1,8 @@
+src/**
+scripts/**
+node_modules/**
+.vscode/**
+tsconfig.json
+pnpm-lock.yaml
+**/*.map
+*.vsix

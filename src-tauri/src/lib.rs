@@ -4,6 +4,7 @@
 pub mod api;
 pub mod cache;
 pub mod cli;
+#[cfg(feature = "gui")]
 pub mod commands;
 pub mod config;
 pub mod notes;
@@ -15,10 +16,13 @@ pub mod types;
 pub mod util;
 pub mod watch;
 
+#[cfg(feature = "gui")]
 use std::sync::Arc;
+#[cfg(feature = "gui")]
 use tauri::Emitter;
 
 /// Start the desktop app. `launch_path` is the repo to open on startup (from the CLI).
+#[cfg(feature = "gui")]
 pub fn run(launch_path: Option<String>) {
     api::set_launch_path(launch_path);
     tauri::Builder::default()

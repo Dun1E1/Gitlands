@@ -11,5 +11,6 @@ fn main() {
         );
     }
     println!("cargo:rerun-if-changed=../dist/index.html");
+    #[cfg(feature = "gui")]
     tauri_build::build()
 }

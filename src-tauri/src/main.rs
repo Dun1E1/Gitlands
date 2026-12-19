@@ -87,7 +87,15 @@ fn main() {
                 let cwd = std::env::current_dir().ok()?;
                 api::resolve_root(&cwd.to_string_lossy()).ok()
             });
+            #[cfg(feature = "gui")]
             gitlands_lib::run(path);
+            #[cfg(not(feature = "gui"))]
+            {
+                let _ = path;
+                attach_console();
+                eprintln!("gitlands: this build has no window (it serves the VS Code extension); use --serve\n\n{}", cli::USAGE);
+                std::process::exit(2);
+            }
         }
     }
 }

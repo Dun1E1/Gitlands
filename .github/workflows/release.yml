@@ -58,6 +58,7 @@ jobs:
             | Windows | `Gitlands_*_x64-setup.exe` (or the `.msi`) |
             | macOS (Apple silicon and Intel) | `Gitlands_*_universal.dmg` |
             | Linux | `.AppImage`, `.deb` or `.rpm` |
+            | VS Code extension | `gitlands-vscode-<platform>.vsix` (Extensions view → `…` → Install from VSIX) |
 
             Gitlands needs `git` installed and on your PATH.
 
@@ -71,6 +72,28 @@ jobs:
             - **Linux (AppImage):** `chmod +x Gitlands_*.AppImage`, then run it.
           releaseDraft: true
           args: ${{ matrix.args }}
+      # The VS Code extension carries a headless build (no GUI libraries, so it also runs on
+      # servers over SSH) and the web UI that tauri-action just built into dist/.
+      - name: VS Code extension
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          headless() { cargo build --release --no-default-features --manifest-path src-tauri/Cargo.toml --target-dir src-tauri/target/headless "$@"; }
+          (cd vscode && pnpm install --frozen-lockfile --ignore-workspace && pnpm build)
+          pack() {
+            (cd vscode && node scripts/stage.mjs "../$1" ../dist "$GITHUB_REF_NAME" &&
+              npx vsce package --no-dependencies --skip-license --target "$2" -o "../gitlands-vscode-$2.vsix")
+          }
+          case "$RUNNER_OS" in
+            Windows) headless; pack src-tauri/target/headless/release/gitlands.exe win32-x64 ;;
+            Linux) headless; pack src-tauri/target/headless/release/gitlands linux-x64 ;;
+            macOS)
+              headless --target aarch64-apple-darwin; pack src-tauri/target/headless/aarch64-apple-darwin/release/gitlands darwin-arm64
+              headless --target x86_64-apple-darwin; pack src-tauri/target/headless/x86_64-apple-darwin/release/gitlands darwin-x64 ;;
+          esac
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then gh release upload "$GITHUB_REF_NAME" gitlands-vscode-*.vsix --clobber; fi
 
   # The release stays a draft while the platforms build, so nobody sees a half-uploaded release.
   # Publish it once every installer is attached.
@@ -85,3 +108,25 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: gh release edit "${{ github.ref_name }}" --draft=false --latest
+
+  # Publishes the extension once the release is out, to the VS Code Marketplace (secret VSCE_PAT)
+  # and Open VSX for Cursor, Windsurf and VSCodium (secret OVSX_PAT). Each is skipped until its
+  # token is set.
+  extension:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Publish the VS Code extension
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          set -euo pipefail
+          gh release download "${{ github.ref_name }}" --pattern "gitlands-vscode-*.vsix"
+          if [ -n "$VSCE_PAT" ]; then npx --yes @vscode/vsce publish --packagePath gitlands-vscode-*.vsix --pat "$VSCE_PAT"; else echo "VSCE_PAT not set: skipping the VS Code Marketplace"; fi
+          if [ -n "$OVSX_PAT" ]; then for f in gitlands-vscode-*.vsix; do npx --yes ovsx publish "$f" --pat "$OVSX_PAT"; done; else echo "OVSX_PAT not set: skipping Open VSX"; fi

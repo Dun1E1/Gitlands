@@ -9,7 +9,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 
@@ -54,6 +54,14 @@ function locate(context: vscode.ExtensionContext): { bin: string; web: string } 
   const bins = configured ? [configured] : [join(ext, "bin", exe), join(ext, "..", "src-tauri", "target", "release", exe), join(ext, "..", "src-tauri", "target", "debug", exe)];
   const bin = bins.find((b) => existsSync(b));
   if (!bin) return `Couldn't find the gitlands binary (looked at ${bins.join(", ")}).`;
+  // A .vsix doesn't always keep the executable bit of the bundled binary.
+  if (process.platform !== "win32" && bin.startsWith(join(ext, "bin"))) {
+    try {
+      chmodSync(bin, 0o755);
+    } catch {
+      /* read-only install: hope it's executable already */
+    }
+  }
   const web = [join(ext, "web"), join(ext, "..", "dist")].find((d) => existsSync(join(d, "index.html")));
   if (!web) return "Couldn't find the Gitlands web UI (build it with `pnpm build`).";
   return { bin, web };
