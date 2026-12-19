@@ -53,11 +53,48 @@ async function settled(page: Page) {
             focus: g.viewState.focusKey,
             loading: g.store.getState().loading,
           });
+          // Count what drives layout work during the window: store actions and layout-worker replies.
+          const calls: Record<string, number> = {};
+          const count = (k: string) => (calls[k] = (calls[k] ?? 0) + 1);
+          const st = g.store.getState();
+          const wrapped: Record<string, unknown> = {};
+          for (const name of ["rescan", "refreshStatus", "loadHistory", "openRepo", "flyTo", "select"]) {
+            const orig = st[name];
+            wrapped[name] = (...args: unknown[]) => {
+              count(name);
+              return orig(...args);
+            };
+          }
+          g.store.setState(wrapped);
+          const worker: Worker | undefined = (g.layout() as any).worker;
+          const onMsg = (e: MessageEvent) => count(`worker:${e.data?.type}${e.data?.reset ? ":reset" : ""}${e.data?.reqId != null ? ":reply" : ""}`);
+          worker?.addEventListener("message", onMsg);
+          const post = worker?.postMessage.bind(worker);
+          if (worker && post) worker.postMessage = (m: any) => (count(`toWorker:${m?.type}`), post(m));
+          const fetch0 = window.fetch;
+          window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input instanceof Request ? input.url : input);
+            const cmd = url.split("/api/")[1]?.split("?")[0] ?? url;
+            count(`api:${cmd}`);
+            const res = await fetch0(input, init);
+            if (cmd === "events")
+              res
+                .clone()
+                .json()
+                .then((body: { events?: { type: string }[] }) => body.events?.forEach((e) => count(`event:${e.type}`)))
+                .catch(() => {});
+            return res;
+          }) as typeof fetch;
           const a = read();
           setTimeout(() => {
             const b = read();
+            window.fetch = fetch0;
+            worker?.removeEventListener("message", onMsg);
+            if (worker && post) worker.postMessage = post;
+            g.store.setState(Object.fromEntries(Object.keys(wrapped).map((k) => [k, st[k]])));
             const changed: Record<string, [unknown, unknown]> = {};
             for (const k of Object.keys(a) as (keyof typeof a)[]) if (a[k] !== b[k]) changed[k] = [a[k], b[k]];
+            if (Object.keys(calls).length) changed.calls = [calls, null];
             resolve({ ok: !b.animating && a.view === b.view, changed: b.animating ? { ...changed, animating: [a.animating, b.animating] } : changed });
           }, 250);
         }),
