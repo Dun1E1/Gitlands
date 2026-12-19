@@ -27,22 +27,45 @@ const idOf = (page: Page, path: string) =>
     const w = (window as any).__gitlands.store.getState().worlds[0];
     return (Object.values(w.snapshot.nodes) as any[]).find((n) => n.path === p)?.id as string;
   }, path);
-/** Camera at rest and no view/layout change for a few frames (labels stopped moving). */
+/**
+ * Camera at rest and no view/layout change for a few frames (labels stopped moving).
+ * On timeout, the error says what kept changing (camera, layout, canvas size, …).
+ */
 async function settled(page: Page) {
-  await expect
-    .poll(
+  type Probe = { ok: boolean; changed: Record<string, [unknown, unknown]> };
+  const seen: Probe[] = [];
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const p: Probe = await page.evaluate(
       () =>
-        page.evaluate(
-          () =>
-            new Promise<boolean>((resolve) => {
-              const g = (window as any).__gitlands;
-              const v0 = g.viewState.version;
-              setTimeout(() => resolve(!g.rig.animating && g.viewState.version === v0), 250);
-            }),
-        ),
-      { timeout: 10_000, intervals: [0] },
-    )
-    .toBe(true);
+        new Promise<Probe>((resolve) => {
+          const g = (window as any).__gitlands;
+          const canvas = document.querySelector("canvas");
+          const read = () => ({
+            view: g.viewState.version,
+            animating: g.rig.animating,
+            rig: g.rig.version,
+            pose: [g.rig.x, g.rig.z, g.rig.distance, g.rig.azimuth].map((n: number) => +n.toFixed(3)).join(","),
+            rigSize: `${g.rig.width}x${g.rig.height}`,
+            layoutTick: g.store.getState().layoutTick,
+            canvas: canvas ? `${canvas.clientWidth}x${canvas.clientHeight}` : "none",
+            topbar: (document.querySelector(".topbar") as HTMLElement | null)?.offsetHeight,
+            focus: g.viewState.focusKey,
+            loading: g.store.getState().loading,
+          });
+          const a = read();
+          setTimeout(() => {
+            const b = read();
+            const changed: Record<string, [unknown, unknown]> = {};
+            for (const k of Object.keys(a) as (keyof typeof a)[]) if (a[k] !== b[k]) changed[k] = [a[k], b[k]];
+            resolve({ ok: !b.animating && a.view === b.view, changed: b.animating ? { ...changed, animating: [a.animating, b.animating] } : changed });
+          }, 250);
+        }),
+    );
+    if (p.ok) return;
+    seen.push(p);
+  }
+  throw new Error(`The map never settled. What changed in the last 250 ms windows:\n${seen.slice(-6).map((p) => JSON.stringify(p.changed)).join("\n")}`);
 }
 
 /** Double-click a region's name on the map, like a user flying in. */
