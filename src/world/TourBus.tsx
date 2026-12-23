@@ -52,6 +52,11 @@ export function skipDrive() {
   if (drive.leg) drive.t0 = -Infinity;
 }
 
+/** Where the main island is: the layout (and the legs planned on it) knows nothing of that. */
+function islandOffset(): [number, number] {
+  return useApp.getState().worlds.find((w) => w.kind === "main")?.offset ?? [0, 0];
+}
+
 function ground(): Ground | null {
   const wl = layoutClient().worlds.get("main");
   if (!wl) return null;
@@ -80,7 +85,8 @@ async function prepare(tourId: string, index: number, path: string) {
   const st = useApp.getState();
   if (st.tour?.tour.id !== tourId || st.tour.index !== index) return;
   const g = ground();
-  const from = drive.visible ? { x: drive.x, z: drive.z } : { x: rig.x, z: rig.z };
+  const [ox, oz] = islandOffset();
+  const from = drive.visible ? { x: drive.x - ox, z: drive.z - oz } : { x: rig.x - ox, z: rig.z - oz };
   const to = stopTarget(path, from.x, from.z);
   if (!g || !to) {
     // Nowhere to drive to: just say where we are.
@@ -92,8 +98,8 @@ async function prepare(tourId: string, index: number, path: string) {
   drive.t0 = performance.now();
   drive.cam0 = [rig.x, rig.z];
   if (!drive.visible) {
-    drive.x = from.x;
-    drive.z = from.z;
+    drive.x = from.x + ox;
+    drive.z = from.z + oz;
     drive.visible = true;
   }
 }
@@ -156,7 +162,9 @@ export function TourBus() {
     const leg = drive.leg;
     if (leg) {
       const t = leg.duration > 0 ? (performance.now() - drive.t0) / leg.duration : 1;
-      const p = poseAt(leg, t);
+      const [ox, oz] = islandOffset();
+      const local = poseAt(leg, t);
+      const p = { ...local, x: local.x + ox, z: local.z + oz };
       if (leg.length > 1e-6) drive.yaw = p.yaw;
       drive.x = p.x;
       drive.y = p.y;

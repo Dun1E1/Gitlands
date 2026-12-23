@@ -3,6 +3,7 @@
 pub mod compare;
 pub mod actions;
 pub mod deps;
+pub mod folders;
 pub mod history;
 pub mod scan;
 pub mod snapshot_at;
@@ -106,6 +107,7 @@ pub fn build_snapshot(root_abs: &str, root_name: &str, head: Head, entries: Vec<
         root_id,
         scanned_at: now_iso(),
         at_commit: None,
+        truncated: None,
     }
 }
 

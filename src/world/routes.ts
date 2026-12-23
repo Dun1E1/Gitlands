@@ -18,18 +18,19 @@ export interface RouteEnd {
   y: number;
 }
 
-/** `all`: an overview route; `out`: the selection uses the other end; `in`: the other end uses the selection. */
-export type RouteRole = "all" | "out" | "in";
+/** `all`: an overview route, `mutual` when there's one back too; `out`: the selection uses the other end; `in`: the other end uses the selection. */
+export type RouteRole = "all" | "mutual" | "out" | "in";
 
 /** Orange (uses) and blue (used by) stay apart for colour-blind eyes too. */
 export const ROUTE_COLORS: Record<RouteRole, string> = {
   all: "#f3c84b",
+  mutual: "#c86bd6",
   out: "#f08a3c",
   in: "#3fa7e0",
 };
 
 /** What's drawn right now, for the UI hint, tests and debugging (window.__gitlands.routes). */
-export const routeStats = { routes: 0, edges: 0, roles: "" };
+export const routeStats = { routes: 0, arrows: 0, edges: 0, roles: "" };
 
 export interface Route {
   key: string;
@@ -37,6 +38,10 @@ export interface Route {
   to: RouteEnd;
   count: number;
   role: RouteRole;
+  /** The imports it carries. */
+  edges: DepEdge[];
+  /** Imports going the other way, between the same two places. */
+  back: number;
 }
 
 /** What the routes need from a world's layout and its current view. */
@@ -128,12 +133,14 @@ export function inside(path: string, sel: RouteSelection): boolean {
 export function computeRoutes(graph: DepGraph, ctx: RouteContext, sel: RouteSelection | null, max: number): Route[] {
   if (sel && sel.path === "") sel = null; // the whole repo: same as the overview
   const merged = new Map<string, Route>();
-  const add = (from: RouteEnd | null, to: RouteEnd | null, count: number, role: RouteRole) => {
+  const add = (from: RouteEnd | null, to: RouteEnd | null, edge: DepEdge, role: RouteRole) => {
     if (!from || !to || from.id === to.id) return;
     const key = `${from.id}>${to.id}`;
     const r = merged.get(key);
-    if (r) r.count += count;
-    else merged.set(key, { key, from, to, count, role });
+    if (r) {
+      r.count += edge.count;
+      r.edges.push(edge);
+    } else merged.set(key, { key, from, to, count: edge.count, role, edges: [edge], back: 0 });
   };
   if (!sel) {
     const ends = new Map<string, RouteEnd | null>();
@@ -141,7 +148,7 @@ export function computeRoutes(graph: DepGraph, ctx: RouteContext, sel: RouteSele
       if (!ends.has(path)) ends.set(path, endpointFor(ctx, idOf(path)));
       return ends.get(path)!;
     };
-    for (const e of graph.edges) add(end(e.from), end(e.to), e.count, "all");
+    for (const e of graph.edges) add(end(e.from), end(e.to), e, "all");
   } else {
     const self = selectionEnd(ctx, idOf(sel.path));
     if (!self) return [];
@@ -149,9 +156,13 @@ export function computeRoutes(graph: DepGraph, ctx: RouteContext, sel: RouteSele
       const a = inside(e.from, sel);
       const b = inside(e.to, sel);
       if (a === b) continue;
-      if (a) add(self, anchorFor(ctx, idOf(e.to)), e.count, "out");
-      else add(anchorFor(ctx, idOf(e.from)), self, e.count, "in");
+      if (a) add(self, anchorFor(ctx, idOf(e.to)), e, "out");
+      else add(anchorFor(ctx, idOf(e.from)), self, e, "in");
     }
+  }
+  for (const r of merged.values()) {
+    r.back = merged.get(`${r.to.id}>${r.from.id}`)?.count ?? 0;
+    if (r.back && r.role === "all") r.role = "mutual";
   }
   const out = [...merged.values()].sort((a, b) => b.count - a.count || (a.key < b.key ? -1 : 1));
   return sel ? out : out.slice(0, max);

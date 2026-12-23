@@ -31,6 +31,22 @@ export function inEditorHost(): boolean {
   return hostName() === "vscode";
 }
 
+/** The map in VS Code's Side Bar: the whole app, in a narrow column (`&view=sidebar`). */
+export function inSidebar(): boolean {
+  return inEditorHost() && new URLSearchParams(window.location.search).get("view") === "sidebar";
+}
+
+/** The folders of a multi-root workspace (`&folders=<JSON array of paths>`), if the editor has several open. */
+export function hostFolders(): string[] {
+  if (!inEditorHost()) return [];
+  try {
+    const list: unknown = JSON.parse(new URLSearchParams(window.location.search).get("folders") ?? "[]");
+    return Array.isArray(list) ? list.filter((p): p is string => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 export function apiToken(): string | null {
   if (typeof window === "undefined") return null;
   return new URLSearchParams(window.location.hash.slice(1)).get("token");

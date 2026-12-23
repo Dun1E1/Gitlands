@@ -2,13 +2,13 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo } from "react";
 import { Color, ShaderMaterial, Vector2 } from "three";
-import { LAYOUT } from "../config";
+import { LAYOUT, WORLD } from "../config";
 import { PALETTES } from "../lib/palette";
 import { useApp } from "../store";
 import { rig } from "./rig";
 import { shared } from "./shaders";
 
-const MAX_ISLANDS = 8;
+const MAX_ISLANDS = WORLD.maxIslands;
 
 export function Sea() {
   const mat = useMemo(
@@ -73,10 +73,13 @@ export function Sea() {
     }
   });
 
-  const span = Math.max(LAYOUT.worldRadius * 12, (rig.bounds.maxX - rig.bounds.minX) * 3);
+  // The water reaches the horizon around however many islands there are.
+  const many = useApp((s) => s.archipelago);
+  const b = rig.bounds;
+  const span = Math.max(LAYOUT.worldRadius * 12, (b.maxX - b.minX) * 3, many ? (b.maxZ - b.minZ) * 5 : 0);
   return (
     // Drawn after the land, so the pixels the land covers skip the water shader.
-    <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} material={mat} frustumCulled={false} renderOrder={1}>
+    <mesh rotation-x={-Math.PI / 2} position={[(b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2]} material={mat} frustumCulled={false} renderOrder={1}>
       <planeGeometry args={[span, span, 96, 96]} />
     </mesh>
   );

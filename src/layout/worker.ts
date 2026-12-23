@@ -10,6 +10,7 @@ export type WorkerIn =
   | { type: "ensure"; world: string; gen: number; ids: string[]; reqId: number }
   | { type: "setTree"; world: string; gen: number; tree: LTree }
   | { type: "seeds"; world: string; reqId: number }
+  | { type: "rename"; world: string; to: string }
   | { type: "drop"; world: string };
 
 export type WorkerOut =
@@ -70,6 +71,13 @@ self.onmessage = (ev: MessageEvent<WorkerIn>) => {
       case "seeds": {
         const e = engines.get(m.world);
         post({ type: "seeds", world: m.world, reqId: m.reqId, json: e ? serializeSeeds(e.engine.algo, e.engine.seeds) : null });
+        break;
+      }
+      case "rename": {
+        const e = engines.get(m.world);
+        if (!e) return;
+        engines.delete(m.world);
+        engines.set(m.to, e);
         break;
       }
       case "drop":

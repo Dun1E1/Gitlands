@@ -37,7 +37,9 @@ export class CameraRig {
 
   get maxDistance(): number {
     const span = Math.max(this.bounds.maxX - this.bounds.minX, this.bounds.maxZ - this.bounds.minZ);
-    return Math.max(LAYOUT.worldRadius, span / 2) * CAMERA.maxDistanceFactor;
+    // In a narrow view (VS Code's Side Bar), as far as it takes to see everything.
+    const all = this.fitBox((this.bounds.maxX - this.bounds.minX) / 2, (this.bounds.maxZ - this.bounds.minZ) / 2);
+    return Math.max(Math.max(LAYOUT.worldRadius, span / 2) * CAMERA.maxDistanceFactor, all.distance);
   }
 
   get animating(): boolean {
@@ -92,11 +94,38 @@ export class CameraRig {
 
   /** Distance at which a ground disc of `radius` fills CAMERA.flyFill of the view. */
   distanceFor(radius: number): number {
-    const tanHalf = Math.tan((CAMERA.fovDeg * DEG) / 2);
+    return Math.max(CAMERA.minDistance, radius * this.distancePerRadius);
+  }
+
+  private get distancePerRadius(): number {
     const aspect = this.width / Math.max(1, this.height);
-    const vert = (radius * Math.sin(this.pitch)) / (CAMERA.flyFill * tanHalf);
-    const horiz = radius / (CAMERA.flyFill * tanHalf * aspect);
-    return Math.max(CAMERA.minDistance, Math.max(vert, horiz));
+    return Math.max(Math.sin(this.pitch), 1 / aspect) / (CAMERA.flyFill * Math.tan((CAMERA.fovDeg * DEG) / 2));
+  }
+
+  /**
+   * The nearest pose that shows a whole ground box (half-sizes, along x and z): the tilted view
+   * makes the near side bigger, so it needs more room and a target pulled toward the camera.
+   */
+  private fitBox(halfW: number, halfH: number): { distance: number; toward: number } {
+    const c = Math.abs(Math.cos(this.azimuth));
+    const s = Math.abs(Math.sin(this.azimuth));
+    const w = halfW * c + halfH * s;
+    const h = halfW * s + halfH * c;
+    const m = CAMERA.boxFill * Math.tan((CAMERA.fovDeg * DEG) / 2);
+    const sin = Math.sin(this.pitch);
+    const cos = Math.cos(this.pitch);
+    // The far and near edges sit equally far from the middle of the view.
+    const vert = (h * (sin * sin - m * m * cos * cos)) / (m * sin);
+    const toward = (h * m * cos) / sin;
+    // The near corners are the widest part.
+    const horiz = w / ((m * this.width) / Math.max(1, this.height)) + (h - toward) * cos;
+    return { distance: Math.max(CAMERA.minDistance, vert, horiz), toward };
+  }
+
+  /** Fly to frame a ground box around (x, z). */
+  flyToBox(x: number, z: number, halfW: number, halfH: number, opts?: { instant?: boolean }) {
+    const { distance, toward } = this.fitBox(halfW, halfH);
+    this.flyTo(x + toward * Math.sin(this.azimuth), z + toward * Math.cos(this.azimuth), distance / this.distancePerRadius, opts);
   }
 
   /**

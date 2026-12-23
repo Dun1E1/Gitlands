@@ -65,10 +65,10 @@ export function Welcome() {
         <h1>Gitlands</h1>
         <p>Your Git repository as a cozy, zoomable world map.</p>
         {inEditorHost() ? (
-          <p className="muted">This folder isn't inside a Git repository. Open a folder that is, then run “Gitlands: Open Map” again.</p>
+          <p className="muted">There's nothing to map here yet. Open a Git repository, or a folder with your projects in it, then run “Gitlands: Open Map” again.</p>
         ) : backend?.kind === "tauri" ? (
           <button className="btn primary big-btn" onClick={() => void pick()}>
-            📂 Open a repository
+            📂 Open a repository or a folder of projects
           </button>
         ) : (
           <form
@@ -78,7 +78,7 @@ export function Welcome() {
               if (typeof p === "string" && p.trim()) void open(p.trim());
             }}
           >
-            <input name="path" placeholder="Path to a repository" aria-label="Repository path" />
+            <input name="path" placeholder="Path to a repository, or a folder of them" aria-label="Repository path" />
             <button className="btn primary">Open</button>
           </form>
         )}

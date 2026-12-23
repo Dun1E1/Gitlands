@@ -10,4 +10,8 @@ root: string, head: Head, nodes: { [key in string]: MapNode }, rootId: string, s
 /**
  * Set when this is a tree at a commit (time travel / compare), not the live working tree.
  */
-atCommit?: string, };
+atCommit?: string, 
+/**
+ * A plain folder with more files than are mapped: this is only the first of them.
+ */
+truncated?: boolean, };

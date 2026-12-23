@@ -208,8 +208,9 @@ export function Buildings() {
           if (!node) continue;
           const region = wl.regions.get(b.region);
           const y = topHeight(region?.depth ?? 1);
-          const k = v.world + ":" + b.id;
-          const status = w.kind === "main" && live ? st.statuses.get(b.id) : w.kind === "worktree" ? undefined : undefined;
+          // By folder, not world id: islands trade ids when another becomes the main one.
+          const k = w.root + ":" + b.id;
+          const status = w.kind === "island" ? node.status : live ? st.statuses.get(b.id) : undefined;
           const mark = w.marks?.get(b.id);
           const look = statusLook(status, mark);
           const type = buildingType(node);

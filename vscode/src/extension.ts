@@ -76,6 +76,11 @@ function pickFolder(): string | undefined {
   return folder?.uri.scheme === "file" ? folder.uri.fsPath : undefined;
 }
 
+/** Every folder of the window: with several, each is an island. */
+function allFolders(): string[] {
+  return (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === "file").map((f) => f.uri.fsPath);
+}
+
 /** The server binary and the built web UI: configured, bundled, or (developing) the repo's own. */
 function locate(context: vscode.ExtensionContext): { bin: string; web: string } | string {
   const exe = process.platform === "win32" ? "gitlands.exe" : "gitlands";
@@ -165,10 +170,10 @@ class MapPanel {
     const folder = pickFolder();
     if (!folder) {
       if (view) {
-        view.webview.html = "<p>Open a folder with a Git repository to see its map.</p>";
+        view.webview.html = "<p>Open a Git repository, or a folder of projects, to see its map.</p>";
         return;
       }
-      void vscode.window.showErrorMessage("Gitlands: open a folder with a Git repository first.");
+      void vscode.window.showErrorMessage("Gitlands: open a Git repository, or a folder of projects, first.");
       return;
     }
     const found = locate(context);
@@ -196,7 +201,7 @@ class MapPanel {
       });
       if ("reveal" in panel) panel.iconPath = vscode.Uri.file(join(context.extensionPath, "icon.png"));
       const instance = new MapPanel(panel, proc);
-      panel.webview.html = page(base, token, !!view);
+      panel.webview.html = page(base, token, !!view, allFolders());
       if (view) sidebar = instance;
       else map = instance;
       starting = undefined;
@@ -305,9 +310,9 @@ class MapPanel {
 }
 
 /** The webview: a full-size iframe on the server's UI, relaying messages both ways. */
-function page(base: string, token: string, sidebar: boolean): string {
+function page(base: string, token: string, sidebar: boolean, folders: string[]): string {
   const nonce = randomBytes(16).toString("base64");
-  const src = `${base}/?api=${encodeURIComponent(base)}&host=vscode${sidebar ? "&view=sidebar" : ""}#token=${token}`;
+  const src = `${base}/?api=${encodeURIComponent(base)}&host=vscode${sidebar ? "&view=sidebar" : ""}${folders.length > 1 ? `&folders=${encodeURIComponent(JSON.stringify(folders))}` : ""}#token=${token}`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>

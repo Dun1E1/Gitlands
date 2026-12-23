@@ -13,6 +13,11 @@ pub fn get_status(root: &Path) -> Result<StatusReport> {
     Ok(parse_porcelain_v2(&String::from_utf8_lossy(&out)))
 }
 
+/// The head of a folder that isn't a Git repository.
+pub fn no_head() -> Head {
+    Head { branch: None, sha: String::new() }
+}
+
 /// Map an XY code to one status. Priority: conflicted > deleted > modified (work tree)
 /// > renamed > staged (index only). Shape/icon per status is decided by the UI.
 pub fn classify(xy: &str) -> FileStatus {

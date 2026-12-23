@@ -17,6 +17,7 @@ import { groundAt, pick, topHeight } from "./lod";
 import { pointer } from "./pointer";
 import { frameRadius, rig } from "./rig";
 import type { Room } from "./rooms";
+import { routeAt } from "./TradeRoutes";
 import { viewState } from "./viewState";
 
 interface Hit {
@@ -47,7 +48,8 @@ export function hitTest(cam: PerspectiveCamera, ndcX: number, ndcY: number): Hit
     if (!wl) continue;
     const { region, building } = pick(v, wl, g.x, g.z);
     if (building) return { world: v.world, id: building, kind: "building" };
-    if (region && region !== wl.tree.rootId) return { world: v.world, id: dirIdOf(region), kind: "region" };
+    // In an archipelago a click on an island's shore picks the island (it may be empty).
+    if (region && (region !== wl.tree.rootId || st.archipelago)) return { world: v.world, id: dirIdOf(region), kind: "region" };
   }
   return null;
 }
@@ -75,6 +77,7 @@ export function flyOut() {
       return;
     }
   }
+  // Straight to one island, or from it to all of them.
   st.flyHome();
 }
 
@@ -134,6 +137,7 @@ export function Controls() {
       }
       const hit = hitTest(cam, n.x, n.y);
       const st = useApp.getState();
+      st.setHoverRoute(st.settings.routes ? routeAt(cam, n.px, n.py, el.clientWidth, el.clientHeight) : null);
       st.setHover(hit && hit.kind !== "islet" && hit.kind !== "room" ? { world: hit.world, id: hit.id } : null);
       st.setRoomFocus(hit?.room && hit.path ? { path: hit.path, key: hit.room.key } : null);
       el.style.cursor = hit ? "pointer" : "grab";
@@ -179,6 +183,7 @@ export function Controls() {
     const onLeave = () => {
       pointer.set(pointer.x, pointer.y, false);
       useApp.getState().setHover(null);
+      useApp.getState().setHoverRoute(null);
     };
 
     const onKey = (e: KeyboardEvent) => {

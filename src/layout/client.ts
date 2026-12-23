@@ -30,6 +30,7 @@ export class LayoutClient {
   private reqId = 0;
   private waiters = new Map<number, (v: unknown) => void>();
   private genCounter = 0;
+  private renames = 0;
 
   constructor() {
     this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
@@ -113,6 +114,17 @@ export class LayoutClient {
     this.send({ type: "drop", world });
   }
 
+  /** Give a world another id, keeping its layout (an island becoming the main one). */
+  rename(from: string, to: string) {
+    const w = this.worlds.get(from);
+    if (!w || from === to) return;
+    this.worlds.delete(from);
+    // Versions tell renderers what changed: never let this one match the id's last owner.
+    this.worlds.set(to, Object.assign(w, { world: to, version: w.version + 1000 * ++this.renames }));
+    this.send({ type: "rename", world: from, to });
+    this.emit(to);
+  }
+
   private apply(w: WorldLayout, levels: LevelResult[]) {
     for (const l of levels) {
       w.laidOut.add(l.parentId);
@@ -132,8 +144,9 @@ export class LayoutClient {
       this.waiters.delete(m.reqId);
       return;
     }
-    const w = this.worlds.get(m.world);
-    if (w && m.gen === w.gen) {
+    // By generation (unique), not by id: the world may have been renamed since it asked.
+    const w = [...this.worlds.values()].find((x) => x.gen === m.gen);
+    if (w) {
       if (m.reset) {
         w.prevRegions = w.regions;
         w.prevBuildings = w.buildings;
@@ -144,7 +157,7 @@ export class LayoutClient {
       }
       this.apply(w, m.levels);
       w.version++;
-      this.emit(m.world);
+      this.emit(w.world);
     }
     if (m.reqId != null) {
       this.waiters.get(m.reqId)?.(null);

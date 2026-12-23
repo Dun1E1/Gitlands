@@ -114,6 +114,32 @@ pub struct RepoSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub at_commit: Option<String>,
+    /// A plain folder with more files than are mapped: this is only the first of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub truncated: Option<bool>,
+}
+
+/// A folder directly inside another one: an island of the archipelago.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Folder {
+    pub path: String,
+    pub name: String,
+    pub is_repo: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FolderListing {
+    pub path: String,
+    pub name: String,
+    pub parent: Option<String>,
+    /// The repository the folder is in (or is), if any.
+    pub repo_root: Option<String>,
+    pub folders: Vec<Folder>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

@@ -263,6 +263,8 @@ select {
 }
 
 .breadcrumb {
+  /* Gives way before the toolbar has to wrap. */
+  flex-shrink: 1000;
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
@@ -282,6 +284,9 @@ select {
   cursor: pointer;
   font-weight: 700;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .crumb:hover {
   background: var(--accent-soft);
@@ -390,7 +395,8 @@ kbd {
   will-change: transform;
   letter-spacing: 0.01em;
 }
-.labels .label.region {
+.labels .label.region,
+.labels .label.island {
   pointer-events: auto;
   cursor: pointer;
 }
@@ -459,16 +465,6 @@ kbd {
 }
 .panel.left {
   left: 12px;
-}
-.sidebar-map .panel.side {
-  top: auto;
-  bottom: 8px;
-  max-height: 42%;
-}
-.sidebar-map .topbar {
-  padding: 5px 8px;
-  min-height: 0;
-  flex-wrap: wrap;
 }
 .panel-head {
   display: flex;
@@ -629,11 +625,16 @@ kbd {
 }
 
 /* --- tooltip ------------------------------------------------------------- */
+/* Long paths wrap instead of leaving the box. */
+.tooltip .mono {
+  overflow-wrap: anywhere;
+}
 .tooltip {
+  width: max-content;
   position: absolute;
   left: 0;
   top: 0;
-  max-width: 340px;
+  max-width: min(340px, calc(100% - 8px));
   background: var(--card);
   border: 2px solid var(--line);
   border-radius: 12px;
@@ -916,11 +917,96 @@ kbd {
   }
 }
 
+@media (max-width: 1280px) {
+  .toolbar .btn kbd {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .brand-name,
-  .breadcrumb,
-  .file-tree {
+  .app:not(.sidebar-map) .breadcrumb,
+  .app:not(.sidebar-map) .file-tree {
     display: none;
+  }
+  /* VS Code's Side Bar: everything the wide map has, in rows. */
+  .sidebar-map .topbar {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 5px 6px;
+    min-height: 0;
+  }
+  .sidebar-map .brand,
+  .sidebar-map .topbar .spacer,
+  .sidebar-map .btn kbd {
+    display: none;
+  }
+  .sidebar-map .btn {
+    padding: 3px 6px;
+  }
+  .sidebar-map .branch {
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sidebar-map .breadcrumb {
+    flex: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sidebar-map .toolbar {
+    flex-basis: 100%;
+    gap: 3px;
+  }
+  .sidebar-map .workspace {
+    position: relative;
+  }
+  .sidebar-map .file-tree {
+    position: absolute;
+    inset: 0 auto 0 0;
+    max-width: 85%;
+    box-shadow: var(--shadow);
+  }
+  .sidebar-map .panel.side {
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: 8px;
+    width: auto;
+    max-width: none;
+    max-height: 50%;
+  }
+  .sidebar-map .timeline {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 5px 8px;
+    min-height: 0;
+  }
+  .sidebar-map .timeline .commit-info {
+    order: 1;
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+  .sidebar-map .timeline input[type="range"] {
+    min-width: 60px;
+  }
+  .sidebar-map .compare-active {
+    flex-wrap: wrap;
+  }
+  .sidebar-map .compare-picker {
+    left: 8px;
+    right: 8px;
+    bottom: 100%;
+    flex-wrap: wrap;
+  }
+  .sidebar-map .compare-picker select {
+    flex: 1;
+    min-width: 0;
+  }
+  .sidebar-map .minimap {
+    transform: scale(0.6);
+    right: 6px;
+    bottom: 6px;
   }
   .minimap {
     transform: scale(0.75);

@@ -7,6 +7,8 @@ what's inside (semantic zoom). Live `git status` appears as scaffolding (modifie
 
 ![Flying from the whole repository down to a changed file](docs/images/fly-in.gif)
 
+Open a folder of projects and each one is an island in the same sea.
+
 **Get it:** desktop installers for Windows, macOS and Linux on the
 [releases page](https://github.com/Dun1E1/WorldTree/releases/latest), or the
 [VS Code extension](https://marketplace.visualstudio.com/items?itemName=YuvalDunye.gitlands). Cursor,

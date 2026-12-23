@@ -4,25 +4,91 @@
  */
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_GITHUB_PORT, E2E_PORT, E2E_REPO } from "./env";
 
 type Label = { text: string; path: string; cls: string };
 
-test("VS Code sidebar fits a narrow map and supports search", async ({ page, baseURL }) => {
+test("VS Code sidebar is the full app, in a narrow column", async ({ page, baseURL }) => {
   const url = `${baseURL}/?api=http://127.0.0.1:${E2E_PORT}&host=vscode&view=sidebar`;
   await page.setContent(`<iframe width="300" height="650" src="${url}"></iframe>`);
   const map = page.frameLocator("iframe");
   await expect(map.locator(".stage canvas").first()).toBeVisible({ timeout: 20000 });
   await expect(map.locator(".sidebar-map")).toHaveJSProperty("scrollWidth", 300);
-  await expect(map.locator(".timeline, .minimap")).toHaveCount(0);
-  await map.getByRole("button", { name: "Search" }).click();
-  await map.locator(".search input").fill("notes.md");
-  await map.locator(".search input").press("Enter");
+  // Everything the big map has, and all of it within the column.
+  await expect(map.locator(".minimap")).toBeVisible();
+  await expect(map.getByTestId("timeline-slider")).toBeVisible();
+  const buttons = map.locator(".topbar button");
+  expect(await buttons.count()).toBeGreaterThanOrEqual(12);
+  for (const b of await map.locator(".toolbar button, .timeline button, .timeline input").all()) {
+    const box = (await b.boundingBox())!;
+    const frame = (await page.locator("iframe").boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(frame.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(frame.x + 302);
+  }
+  // The folder tree opens over the map, and leaves once a file is picked.
+  await expect(map.getByTestId("file-tree")).toHaveCount(0);
+  await map.getByTestId("toggle-tree").click();
+  await map.getByTestId("file-tree").locator('[data-path="A"]').click();
+  await map.getByTestId("file-tree").locator('[data-path="A/B"]').click();
+  await map.getByTestId("file-tree").locator('[data-path="A/B/notes.md"]').click();
+  await expect(map.getByTestId("file-tree")).toHaveCount(0);
   await expect(map.getByTestId("side-panel")).toContainText("notes.md");
-  await map.getByRole("button", { name: "Home", exact: true }).click();
+  await map.getByTestId("open-search").click();
+  await map.locator(".search input").fill("e.ts");
+  await map.locator(".search input").press("Enter");
+  await expect(map.getByTestId("side-panel")).toContainText("e.ts");
+});
+
+test("a folder of projects opens as an archipelago, one island per folder", async ({ page }) => {
+  const group = join(E2E_REPO, "..", "projects");
+  rmSync(group, { recursive: true, force: true });
+  // e1 is empty, e2 is a repository, e3 has files but no Git.
+  for (const d of ["e1", "e2/src", "e3/docs"]) mkdirSync(join(group, d), { recursive: true });
+  writeFileSync(join(group, "e2", "src", "main.ts"), "export const a = 1;\n");
+  writeFileSync(join(group, "e3", "docs", "plan.md"), "# Plan\n");
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: join(group, "e2") });
+  git("init", "-q", "-b", "main");
+  git("add", ".");
+  git("commit", "-qm", "start");
+  const state = () =>
+    page.evaluate(() => {
+      const s = (window as any).__gitlands.store.getState();
+      return { main: s.worlds.find((w: any) => w.kind === "main")?.label, all: s.worlds.map((w: any) => w.label).sort(), loading: s.loading, error: s.error, on: s.archipelago };
+    });
+  await openApp(page);
+  await page.evaluate((p) => (window as any).__gitlands.store.getState().openRepo(p), group);
+  await expect.poll(state).toEqual({ main: "e2", all: ["e1", "e2", "e3"], loading: null, error: null, on: true });
+  await settled(page);
+  for (const name of ["e1", "e2", "e3"]) await expect(page.locator(".labels .label.title", { hasText: name })).toBeVisible();
+
+  // Click a folder without Git: it becomes the active island, where it stands.
+  const before = await page.evaluate(() => (window as any).__gitlands.store.getState().worlds.map((w: any) => [w.label, w.offset]));
+  await page.locator(".labels .label.title", { hasText: "e3" }).click();
+  await expect.poll(async () => (await state()).main).toBe("e3");
+  expect(await page.evaluate(() => (window as any).__gitlands.store.getState().worlds.map((w: any) => [w.label, w.offset]))).toEqual(before);
+  await expect(page.locator(".branch")).toHaveText("📁 no Git");
+  await page.getByTestId("file-tree").locator('[data-path="docs"]').click();
+  await expect(page.getByTestId("file-tree")).toContainText("plan.md");
+
+  // The toggle leaves only the active island; again brings the others back.
+  await page.getByTestId("toggle-archipelago").click();
+  await expect.poll(async () => (await state()).all).toEqual(["e3"]);
+  await page.getByTestId("toggle-archipelago").click();
+  await expect.poll(state).toEqual({ main: "e3", all: ["e1", "e2", "e3"], loading: null, error: null, on: true });
+
+  // The empty one is an island too, and the repository still has its Git side after coming back.
+  await page.evaluate(() => {
+    const s = (window as any).__gitlands.store.getState();
+    s.activateIsland(s.worlds.find((w: any) => w.label === "e1").id);
+    const t = (window as any).__gitlands.store.getState();
+    t.activateIsland(t.worlds.find((w: any) => w.label === "e2").id);
+  });
+  await expect(page.locator(".branch")).toHaveText("⎇ main");
+  await expect.poll(() => page.evaluate(() => (window as any).__gitlands.store.getState().timeline.length)).toBe(1);
+  expect((await state()).error).toBeNull();
 });
 
 async function openApp(page: Page) {
@@ -230,6 +296,8 @@ test("trade routes show what a file imports and who imports it", async ({ page }
     });
     await settled(page);
     await expect.poll(() => page.evaluate(() => (window as any).__gitlands.routes.roles)).toBe("out");
+    // One arrowhead at the end and one on the way.
+    expect(await page.evaluate(() => (window as any).__gitlands.routes.arrows)).toBe(2);
     await expect(page.getByTestId("routes-uses")).toContainText("f.ts");
     // From the imported side it's the other way round.
     await page.getByTestId("routes-uses").getByRole("button", { name: /f\.ts/ }).click();

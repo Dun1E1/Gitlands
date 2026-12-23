@@ -1,7 +1,8 @@
 /** Corner minimap: the whole world (top levels) + the current viewport; click to jump. */
 import { useEffect, useRef } from "react";
-import { LAYOUT, WORLD } from "../config";
+import { LAYOUT } from "../config";
 import { layoutClient } from "../layout/client";
+import { islandsBox } from "../lib/islands";
 import { biomeOf } from "../lib/classify";
 import { PALETTES } from "../lib/palette";
 import { useApp } from "../store";
@@ -20,7 +21,7 @@ export function Minimap() {
     const draw = () => {
       raf = requestAnimationFrame(draw);
       const st = useApp.getState();
-      const key = `${viewState.version}|${st.layoutTick}|${st.settings.palette}|${st.worlds.length}`;
+      const key = `${viewState.version}|${st.layoutTick}|${st.settings.palette}|${st.worlds.map((w) => w.root).join()}`;
       if (key === last) return;
       last = key;
       const c = ref.current;
@@ -35,12 +36,13 @@ export function Minimap() {
       const pal = PALETTES[st.settings.palette];
       ctx.fillStyle = pal.sea;
       ctx.fillRect(0, 0, SIZE, SIZE);
-      const n = Math.max(1, st.worlds.length);
-      const span = n === 1 ? LAYOUT.worldRadius * 2.3 : (n - 1) * WORLD.islandSpacing + LAYOUT.worldRadius * 2.6;
-      const cx = n === 1 ? 0 : ((n - 1) * WORLD.islandSpacing) / 2;
+      const box = islandsBox(st.worlds.length ? st.worlds.map((w) => w.offset) : [[0, 0]], LAYOUT.worldRadius * 1.15);
+      const span = Math.max(box.maxX - box.minX, box.maxZ - box.minZ);
+      const cx = (box.minX + box.maxX) / 2;
+      const cz = (box.minZ + box.maxZ) / 2;
       const scale = SIZE / span;
       const tx = (x: number) => SIZE / 2 + (x - cx) * scale;
-      const tz = (z: number) => SIZE / 2 + z * scale;
+      const tz = (z: number) => SIZE / 2 + (z - cz) * scale;
       for (const w of st.worlds) {
         const wl = layoutClient().worlds.get(w.id);
         if (!wl) continue;
@@ -75,18 +77,18 @@ export function Minimap() {
         ctx.lineWidth = 1.5;
         ctx.stroke();
       }
-      (c as HTMLCanvasElement & { __map?: { cx: number; scale: number } }).__map = { cx, scale };
+      (c as HTMLCanvasElement & { __map?: { cx: number; cz: number; scale: number } }).__map = { cx, cz, scale };
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
   }, []);
 
   const jump = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const c = e.currentTarget as HTMLCanvasElement & { __map?: { cx: number; scale: number } };
+    const c = e.currentTarget as HTMLCanvasElement & { __map?: { cx: number; cz: number; scale: number } };
     if (!c.__map) return;
     const r = c.getBoundingClientRect();
     const x = (e.clientX - r.left - SIZE / 2) / c.__map.scale + c.__map.cx;
-    const z = (e.clientY - r.top - SIZE / 2) / c.__map.scale;
+    const z = (e.clientY - r.top - SIZE / 2) / c.__map.scale + c.__map.cz;
     rig.flyTo(x, z, rig.distance > LAYOUT.worldRadius ? 300 : Math.max(60, rig.distance * 0.5));
   };
 

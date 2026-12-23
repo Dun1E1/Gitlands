@@ -190,17 +190,18 @@ export function Extras() {
     if (hkey !== parts.hkey) {
       parts.hkey = hkey;
       const pts: Vector3[] = [];
+      const [ox, oz] = main?.offset ?? [0, 0];
       if (st.highlight && wl && main) {
         for (const id of [...st.highlight.ids].sort((a, b) => (main.snapshot.nodes[a].path < main.snapshot.nodes[b].path ? -1 : 1))) {
           const b = wl.buildings.get(id);
           if (b) {
-            pts.push(new Vector3(b.x, topHeight(wl.regions.get(b.region)?.depth ?? 1) + b.height + 0.5, b.y));
+            pts.push(new Vector3(b.x + ox, topHeight(wl.regions.get(b.region)?.depth ?? 1) + b.height + 0.5, b.y + oz));
             continue;
           }
           let p = main.snapshot.nodes[id]?.parent ?? null;
           while (p && !wl.regions.get(p)) p = main.snapshot.nodes[p]?.parent ?? null;
           const r = p ? wl.regions.get(p) : undefined;
-          if (r) pts.push(new Vector3(r.centroid[0], topHeight(r.depth) + 1, r.centroid[1]));
+          if (r) pts.push(new Vector3(r.centroid[0] + ox, topHeight(r.depth) + 1, r.centroid[1] + oz));
         }
       }
       const seg: number[] = [];

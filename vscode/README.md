@@ -8,8 +8,9 @@ scaffolding on modified files, flags on staged ones, blueprints for new files.
 
 ## Using it
 
-- Click the **Gitlands** folded map icon in the Activity Bar to explore the map in the sidebar.
-- For the full map, click **Open Map** in the sidebar header or run **Gitlands: Open Map** from the command palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
+- Click the **Gitlands** folded map icon in the Activity Bar for the map in the Side Bar. It has everything the big map has.
+- For more room, click **Open Map** in the Side Bar header or run **Gitlands: Open Map** from the command palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
+- Open a folder with several projects in it (or a multi-root workspace) and each project is an island. Click an island to work with it.
 - The map flies to the file you are editing. Turn this off with `gitlands.followActiveEditor`.
 - Click a building, then **Open in editor**: the file opens beside the map. **Reveal** shows it in
   the Explorer.

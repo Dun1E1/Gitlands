@@ -40,6 +40,7 @@ function changeCounts(): Map<string, number> {
   for (const w of st.worlds) {
     const ids: string[] = [];
     if (w.kind === "main" && st.timeIndex === null && !st.compare) ids.push(...st.statuses.keys());
+    if (w.kind === "island") for (const n of Object.values(w.snapshot.nodes)) if (n.status && n.status !== "clean" && !w.marks?.has(n.id)) ids.push(n.id);
     if (w.marks) ids.push(...w.marks.keys());
     for (const id of ids) {
       let p = w.snapshot.nodes[id]?.parent ?? null;
@@ -64,7 +65,7 @@ export function Labels({ container }: { container: HTMLElement | null }) {
     container?.appendChild(host);
     // Region names are clickable: click selects, double-click flies there; the wheel still zooms.
     const target = (e: Event) => {
-      const el = (e.target as HTMLElement | null)?.closest<HTMLElement>(".label.region");
+      const el = (e.target as HTMLElement | null)?.closest<HTMLElement>(".label.region, .label.island");
       return el?.dataset.id && el.dataset.world ? { world: el.dataset.world, id: el.dataset.id } : null;
     };
     const onClick = (e: MouseEvent) => {
@@ -93,7 +94,7 @@ export function Labels({ container }: { container: HTMLElement | null }) {
   useFrame(() => {
     const st = useApp.getState();
     const s = state.current;
-    const ck = `${st.statusVersion}|${st.worlds.map((w) => w.marks?.size ?? 0).join()}|${st.timeIndex}|${st.compare?.head ?? ""}`;
+    const ck = `${st.statusVersion}|${st.worlds.map((w) => `${w.root}:${w.marks?.size ?? 0}`).join()}|${st.timeIndex}|${st.compare?.head ?? ""}`;
     if (ck !== s.countsKey) {
       s.countsKey = ck;
       s.counts = changeCounts();
@@ -128,11 +129,12 @@ export function Labels({ container }: { container: HTMLElement | null }) {
         const node = w.snapshot.nodes[r.id];
         if (!node) continue;
         if (r.depth === 0) {
-          // Island title (repo / worktree branch), only when zoomed out.
-          if (rv.px > 200 && (rv.coverage < 0.6 || st.archipelago)) {
+          // Island title, only when zoomed out.
+          if (st.archipelago ? rv.px > 40 && rv.coverage < 0.9 : rv.px > 200 && rv.coverage < 0.6) {
             const p = project(r.centroid[0] + ox, topHeight(0), r.bbox.minY + oz - 15);
-            const label = w.kind === "worktree" ? `🌿 ${w.label}` : node.name;
-            if (p) cands.push({ key: v.world + ":title", text: label, badge: "", x: p[0], y: p[1], prio: 1e9, size: 22, cls: "label title", path: "", world: v.world, id: r.id });
+            // Worktrees of the main island also say which branch they are.
+            const label = w.marks && w.kind === "island" && w.branch ? `${node.name} ⎇ ${w.branch}` : node.name;
+            if (p) cands.push({ key: v.world + ":title", text: label, badge: "", x: p[0], y: p[1], prio: 1e9, size: st.archipelago ? Math.max(13, Math.min(22, rv.px / 9)) : 22, cls: st.archipelago ? "label title island" : "label title", path: "", world: v.world, id: r.id });
           }
           continue;
         }

@@ -1,5 +1,6 @@
 import { currentRemote, useApp } from "../store";
 import { inEditorHost } from "../lib/host";
+import { isPlain } from "../lib/islands";
 import { dirIdOf } from "../world/colors";
 import { viewState } from "../world/viewState";
 import { useFrameValue } from "./hooks";
@@ -10,17 +11,26 @@ function Breadcrumb() {
   const flyTo = useApp((s) => s.flyTo);
   const flyHome = useApp((s) => s.flyHome);
   const main = worlds.find((w) => w.kind === "main");
+  const all = useApp((s) => (s.archipelago ? s.group?.name : undefined));
   if (!main) return null;
   const chain = focusKey ? viewState.focus : [];
   return (
     <nav className="breadcrumb" aria-label="Where you are">
+      {all && (
+        <span className="crumb-wrap">
+          <button className="crumb" onClick={() => flyHome("all")} title="All islands" data-testid="crumb-all">
+            🌊 {all}
+          </button>
+          <span className="sep">›</span>
+        </span>
+      )}
       {chain.map((id, i) => {
         const node = main.snapshot.nodes[dirIdOf(id)];
         if (!node) return null;
         return (
           <span key={id} className="crumb-wrap">
             {i > 0 && <span className="sep">›</span>}
-            <button className="crumb" data-testid={`crumb-${node.name}`} onClick={() => (i === 0 ? flyHome() : void flyTo({ world: "main", id: node.id }, { select: false }))}>
+            <button className="crumb" data-testid={`crumb-${node.name}`} onClick={() => (i === 0 ? flyHome("island") : void flyTo({ world: "main", id: node.id }, { select: false }))}>
               {i === 0 ? "🏝 " : ""}
               {node.name}
             </button>
@@ -34,7 +44,8 @@ function Breadcrumb() {
 export function TopBar() {
   const s = useApp();
   const main = s.worlds.find((w) => w.kind === "main");
-  const multiWt = s.worktrees.length > 1;
+  const islands = s.group?.folders.length ?? 0;
+  const plain = !!main && !main.snapshot.atCommit && isPlain(main.snapshot);
   const remote = currentRemote(s);
   return (
     <header className="topbar">
@@ -80,8 +91,8 @@ export function TopBar() {
         </button>
       )}
       {main && (
-        <span className="branch" title={main.snapshot.head.sha}>
-          ⎇ {main.snapshot.atCommit ? main.snapshot.atCommit.slice(0, 7) : (main.snapshot.head.branch ?? "detached")}
+        <span className="branch" title={plain ? "This folder isn't a Git repository: its files are on the map, without history or status" : main.snapshot.head.sha}>
+          {plain ? "📁 no Git" : `⎇ ${main.snapshot.atCommit?.slice(0, 7) ?? main.snapshot.head.branch ?? "detached"}`}
         </span>
       )}
       <Breadcrumb />
@@ -116,7 +127,7 @@ export function TopBar() {
             className={`btn toggle ${s.settings.routes ? "on" : ""}`}
             aria-pressed={s.settings.routes}
             onClick={() => s.updateSettings({ routes: !s.settings.routes })}
-            title="Trade routes: who imports whom"
+            title="Trade routes: arrows from each file to what it imports"
             data-testid="toggle-routes"
           >
             🛤
@@ -124,8 +135,8 @@ export function TopBar() {
           <button className={`btn toggle ${s.settings.flat ? "on" : ""}`} aria-pressed={s.settings.flat} onClick={() => s.updateSettings({ flat: !s.settings.flat })} title="Flat 2D mode">
             2D
           </button>
-          {multiWt && (
-            <button className={`btn toggle ${s.archipelago ? "on" : ""}`} aria-pressed={s.archipelago} onClick={() => void s.setArchipelago(!s.archipelago)} title="Worktrees as an archipelago">
+          {islands > 1 && (
+            <button className={`btn toggle ${s.archipelago ? "on" : ""}`} aria-pressed={s.archipelago} onClick={() => void s.setArchipelago(!s.archipelago)} title={`Archipelago: the ${islands} projects in “${s.group!.name}” side by side, one island each`} data-testid="toggle-archipelago">
               🏝🏝
             </button>
           )}

@@ -209,11 +209,21 @@ export function LegendPanel() {
         </ul>
       </section>
       <section>
+        <h3>🏝🏝 Archipelago</h3>
+        <ul className="legend">
+          <li>Every project folder next to this one is an island. Click an island to work with it; Esc shows them all</li>
+        </ul>
+      </section>
+      <section>
         <h3>🛤 Trade routes = imports</h3>
         <ul className="legend">
           <li>
-            <i className="swatch" style={{ background: ROUTE_COLORS.all }} /> Busiest imports between what's on screen; dashes flow toward what's imported
+            <i className="swatch" style={{ background: ROUTE_COLORS.all }} /> Busiest imports between what's on screen
           </li>
+          <li>
+            <i className="swatch" style={{ background: ROUTE_COLORS.mutual }} /> Two places that import each other (one arrow each way)
+          </li>
+          <li>➤ Arrows point from a file to what it imports; thicker = more imports. Hover a route to see them</li>
           <li>
             <i className="swatch" style={{ background: ROUTE_COLORS.out }} /> What the selection uses
           </li>

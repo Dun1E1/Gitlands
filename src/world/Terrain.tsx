@@ -45,7 +45,7 @@ export function Terrain() {
         const maxChurn = maxChurnOf(st.history, w.snapshot);
         for (const rv of v.regions) {
           const r = rv.r;
-          const key = v.world + ":" + r.id;
+          const key = w.root + ":" + r.id;
           const top = topHeight(r.depth);
           const base = r.depth === 0 ? -4 : topHeight(r.depth - 1);
           if (r.depth === 0) color.set(pal.beach);

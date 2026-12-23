@@ -18,6 +18,16 @@ pub async fn open_repo(path: String, options: Option<ScanOptions>) -> R<RepoSnap
 }
 
 #[tauri::command]
+pub async fn list_folders(path: String) -> R<FolderListing> {
+    blocking(move || api::list_folders(&path)).await
+}
+
+#[tauri::command]
+pub async fn open_folder(path: String, options: Option<ScanOptions>) -> R<RepoSnapshot> {
+    blocking(move || api::open_folder(&path, options)).await
+}
+
+#[tauri::command]
 pub async fn resolve_root(path: String) -> R<String> {
     blocking(move || api::resolve_root(&path)).await
 }

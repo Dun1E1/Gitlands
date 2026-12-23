@@ -20,6 +20,10 @@ pub const DEFAULT_EXCLUDED_DIRS: &[&str] = &[
 /// Files bigger than this are not read to count lines (treated as opaque blobs).
 pub const MAX_LINE_COUNT_BYTES: u64 = 4 * 1024 * 1024;
 
+/// Most files mapped in a folder that isn't a Git repository (it has no .gitignore to keep
+/// generated files out, and could be anything on the disk).
+pub const MAX_LOOSE_FILES: usize = 20_000;
+
 /// How many leading bytes are inspected for a NUL to decide "binary".
 pub const BINARY_SNIFF_BYTES: usize = 8000;
 

@@ -5,6 +5,8 @@ export type { CommitInfo } from "../bindings/CommitInfo";
 export type { CompareResult } from "../bindings/CompareResult";
 export type { DepEdge } from "../bindings/DepEdge";
 export type { DepGraph } from "../bindings/DepGraph";
+export type { Folder } from "../bindings/Folder";
+export type { FolderListing } from "../bindings/FolderListing";
 export type { FileContent } from "../bindings/FileContent";
 export type { FileDetails } from "../bindings/FileDetails";
 export type { FileDiff } from "../bindings/FileDiff";

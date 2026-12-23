@@ -3,7 +3,7 @@
 
 use super::{build_snapshot, read_head, status, Entry};
 use crate::cache::{CachedFile, ScanCache};
-use crate::config::{DEFAULT_EXCLUDED_DIRS, MAX_LINE_COUNT_BYTES};
+use crate::config::{DEFAULT_EXCLUDED_DIRS, MAX_LINE_COUNT_BYTES, MAX_LOOSE_FILES};
 use crate::types::{FileStatus, NodeKind, RepoSnapshot, ScanOptions};
 use crate::util::{count_lines, discover_root, to_slash};
 use anyhow::Result;
@@ -74,8 +74,12 @@ fn walk(root: &Path, opts: &ScanOptions) -> Vec<RawEntry> {
         });
     }
 
+    let limit = if root.join(".git").exists() { usize::MAX } else { MAX_LOOSE_FILES };
     let mut out = vec![];
     for entry in builder.build().flatten() {
+        if out.len() >= limit {
+            break;
+        }
         if entry.depth() == 0 {
             continue;
         }
@@ -127,6 +131,11 @@ fn walk(root: &Path, opts: &ScanOptions) -> Vec<RawEntry> {
 /// Repo-relative paths of the working tree's files (gitignore and excluded dirs respected).
 pub fn list_files(root: &Path, opts: &ScanOptions) -> Vec<String> {
     walk(root, opts).into_iter().filter(|e| e.kind == NodeKind::File && !e.ignored).map(|e| e.rel).collect()
+}
+
+/// Files and links in a snapshot.
+pub fn file_count(snap: &RepoSnapshot) -> usize {
+    snap.nodes.values().filter(|n| matches!(n.kind, NodeKind::File | NodeKind::Symlink)).count()
 }
 
 fn rel_path(root: &Path, p: &Path) -> String {

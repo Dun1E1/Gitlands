@@ -1,7 +1,8 @@
 /** App state (zustand). Geometry lives in the layout client; camera pose in the rig. */
 import { create } from "zustand";
 import { commonDir, PULLS_REFRESH_MS } from "../lib/pulls";
-import { inEditorHost, onHostMessage, postToHost, repoRelative } from "../lib/host";
+import { hostFolders, inEditorHost, onHostMessage, postToHost, repoRelative } from "../lib/host";
+import { isPlain, islandOffsets, islandsBox, pickIslands, type IslandGroup } from "../lib/islands";
 import { isMarkdown } from "../lib/markdown";
 import { HISTORY, INTERIOR, LOD, WATCH, WORLD } from "../config";
 import { layoutClient } from "../layout/client";
@@ -21,6 +22,7 @@ import type {
   DepGraph,
   FileDetails,
   FileStatus,
+  Folder,
   HistorySummary,
   MapNode,
   Note,
@@ -35,6 +37,7 @@ import type {
 import { frameRadius, rig } from "../world/rig";
 import { topHeight } from "../world/lod";
 import { changedRanges, hasInterior } from "../world/rooms";
+import type { Route } from "../world/routes";
 import { loadSettings, prefersReducedMotion, saveSettings, type Settings } from "./settings";
 
 export type CompareMark = "added" | "removed" | "modified" | "renamed";
@@ -42,8 +45,10 @@ export type CompareMark = "added" | "removed" | "modified" | "renamed";
 export interface WorldInfo {
   id: string;
   root: string;
+  /** The folder's name. */
   label: string;
-  kind: "main" | "worktree";
+  /** `main`: the island everything (toolbar, panels, search) is about. */
+  kind: "main" | "island";
   branch: string | null;
   /** World-space offset of this island (x, z). */
   offset: [number, number];
@@ -79,9 +84,13 @@ export interface AppState {
   refs: RefInfo[];
   compare: { base: string; head: string; result: CompareResult } | null;
   worktrees: Worktree[];
+  /** The folders that can be shown side by side as islands (null: only this one). */
+  group: IslandGroup | null;
   archipelago: boolean;
   selection: Sel | null;
   hover: Sel | null;
+  /** The trade route under the pointer. */
+  hoverRoute: Route | null;
   pin: Sel | null;
   highlight: { sha: string; summary: string; ids: string[] } | null;
   panel: Panel;
@@ -174,11 +183,16 @@ export interface AppState {
   setTimeIndex(i: number | null): Promise<void>;
   startCompare(base: string, head: string): Promise<void>;
   stopCompare(): void;
+  /** Show every folder of the group as an island, or only the main one. */
   setArchipelago(on: boolean): Promise<void>;
+  /** Make another island the main one, where it stands. */
+  activateIsland(id: string): void;
   select(s: Sel | null): void;
   setHover(s: Sel | null): void;
+  setHoverRoute(r: Route | null): void;
   flyTo(s: Sel, opts?: { pin?: boolean; select?: boolean }): Promise<void>;
-  flyHome(): void;
+  /** Frame the main island; from there (or with `all`) every island. */
+  flyHome(to?: "island" | "all"): void;
   highlightCommit(c: CommitInfo | null): Promise<void>;
   loadFileDetails(path: string): Promise<void>;
   setPanel(p: Panel): void;
@@ -191,6 +205,8 @@ export interface AppState {
 }
 
 const snapshotCache = new Map<string, RepoSnapshot>();
+/** Bumped to abandon islands still being charted. */
+let chartSeq = 0;
 let unlistenHost: (() => void) | null = null;
 let pullsSeq = 0;
 let pullsTimer: ReturnType<typeof setInterval> | null = null;
@@ -225,6 +241,12 @@ let notesSaving = false;
 
 function scanOptions(s: Settings): ScanOptions {
   return { excludedDirs: s.excludedDirs, showExcludedAsFog: s.showFog };
+}
+
+function statusesOf(snap: RepoSnapshot): Map<string, FileStatus> {
+  const out = new Map<string, FileStatus>();
+  for (const n of Object.values(snap.nodes)) if (n.status && n.status !== "clean") out.set(n.id, n.status);
+  return out;
 }
 
 /** Add ghost nodes (compare "removed") into a snapshot copy. */
@@ -308,7 +330,7 @@ export const useApp = create<AppState>((set, get) => {
       void get().rescan();
       void get().loadHistory();
       const b = get().backend;
-      if (b) b.getTimeline(root, HISTORY.timelineMax).then((timeline) => set({ timeline })).catch(() => {});
+      if (b) b.getTimeline(root, HISTORY.timelineMax).then((timeline) => get().root === root && set({ timeline })).catch(() => {});
     }
   };
 
@@ -329,6 +351,272 @@ export const useApp = create<AppState>((set, get) => {
     }
   };
 
+  const islandId = (root: string) => "isl:" + root;
+
+  /** The same place on the main island, making its island the main one first if it isn't. */
+  const landOn = (s: Sel): Sel => {
+    const { worlds, root } = get();
+    if (worlds.find((w) => w.id === s.world)?.kind === "island") get().activateIsland(s.world);
+    // A click can still name the island as it was a moment ago.
+    else if (!root || s.world !== islandId(root)) return s;
+    return { world: "main", id: s.id };
+  };
+
+  const setBounds = (offsets = get().worlds.map((w) => w.offset)) => {
+    rig.bounds = islandsBox(offsets.length ? offsets : [[0, 0]], WORLD.islandSpacing * 0.6);
+  };
+
+  const frameAll = (opts?: { instant?: boolean }) => {
+    const b = rig.bounds;
+    const trim = WORLD.islandSpacing * 0.6 - WORLD.islandFrame;
+    rig.flyToBox((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2, (b.maxX - b.minX) / 2 - trim, (b.maxZ - b.minZ) / 2 - trim, opts);
+  };
+
+  const readFolder = (f: Pick<Folder, "path" | "isRepo">): Promise<RepoSnapshot> => {
+    const { backend, settings } = get();
+    return f.isRepo ? backend!.openRepo(f.path, scanOptions(settings)) : backend!.openFolder(f.path, scanOptions(settings));
+  };
+
+  const warnTruncated = (snap: RepoSnapshot) => {
+    if (snap.truncated) set({ error: `“${snap.nodes[snap.rootId].name}” isn't a Git repository and has a lot of files: the map shows the first 20,000.` });
+  };
+
+  /** Everything known about the main island, fresh for `snap` (the worlds are up to the caller). */
+  const repoState = (snap: RepoSnapshot) => ({
+    root: snap.root,
+    live: snap,
+    statuses: statusesOf(snap),
+    history: null,
+    timeline: [],
+    timeIndex: null,
+    refs: [],
+    compare: null,
+    worktrees: [],
+    selection: null,
+    hover: null,
+    hoverRoute: null,
+    pin: null,
+    highlight: null,
+    fileDetails: {},
+    deps: null,
+    tours: [],
+    tourWarnings: [],
+    toursOpen: false,
+    tour: null,
+    viewer: null,
+    changes: [],
+    notes: [],
+    notesShared: false,
+    interior: null,
+    symbols: {},
+    roomChanges: {},
+    roomFocus: null,
+    pulls: { data: null, loading: false, error: null, at: 0 },
+    pullFocus: null,
+  });
+
+  /** Load what the snapshot doesn't have (history, notes, …) for the new main island, and watch it. */
+  const loadRepo = (snap: RepoSnapshot) => {
+    const backend = get().backend!;
+    const root = snap.root;
+    const here = () => get().root === root;
+    snapshotCache.clear();
+    if (rescanTimer) clearTimeout(rescanTimer);
+    depsStale = false;
+    void get().ensureDeps();
+    void get().loadNotes();
+    void get().loadPulls();
+    backend.watchRepo(root).catch((e) => console.warn("watch failed", e));
+    document.title = `${snap.nodes[snap.rootId].name} — Gitlands`;
+    warnTruncated(snap);
+    if (isPlain(snap)) return;
+    // What's staged vs not (the snapshot only carries one status per file).
+    void get().refreshStatus();
+    void get().loadHistory();
+    backend.getTimeline(root, HISTORY.timelineMax).then((timeline) => here() && set({ timeline })).catch(() => {});
+    backend.listRefs(root).then((refs) => here() && set({ refs })).catch(() => {});
+    backend
+      .listWorktrees(root)
+      .then((worktrees) => {
+        if (!here()) return;
+        set({ worktrees });
+        if (get().archipelago) void markWorktrees();
+      })
+      .catch(() => {});
+  };
+
+  /** Show a repository on its own, as the main island. */
+  const showRepo = async (snap: RepoSnapshot, group: IslandGroup | null, opts: { push?: boolean }) => {
+    const { backend, root: prevRoot, group: prevGroup, settings } = get();
+    if (!backend) return;
+    chartSeq++;
+    if (prevRoot && prevRoot !== snap.root) backend.unwatchRepo(prevRoot).catch(() => {});
+    const name = snap.nodes[snap.rootId].name;
+    // "Back" returns to the whole archipelago if that's where we came from.
+    const from = prevGroup?.path ?? prevRoot;
+    set((s) => ({
+      ...repoState(snap),
+      statusVersion: s.statusVersion + 1,
+      repoStack: opts.push && from ? [...s.repoStack, from] : s.repoStack,
+      worlds: [{ id: "main", root: snap.root, label: name, kind: "main", branch: snap.head.branch, offset: [0, 0], snapshot: snap }],
+      group,
+      archipelago: false,
+      loading: null,
+    }));
+    for (const w of [...layoutClient().worlds.keys()]) if (w !== "main") layoutClient().drop(w);
+    setBounds();
+    rig.flyTo(0, 0, WORLD.islandFrame, { instant: true });
+    loadRepo(snap);
+    const seeds = await backend.loadLayoutCache(snap.root).catch(() => null);
+    if (get().root === snap.root) layoutClient().init("main", buildLayoutTree(snap), settings.algo, seeds, LOD.eagerDepth);
+  };
+
+  /** Open a folder of projects: `active` (or the first repository) is the main island, the rest around it. */
+  const openGroup = async (group: IslandGroup, opts: { push?: boolean; active?: string } = {}) => {
+    const rank = (f: Folder) => (opts.active && sameRepoPath(f.path, opts.active) ? 0 : f.isRepo ? 1 : 2);
+    const order = [...group.folders].sort((a, b) => rank(a) - rank(b));
+    let failure: unknown = null;
+    for (const f of order) {
+      let snap: RepoSnapshot;
+      try {
+        snap = await readFolder(f);
+      } catch (e) {
+        failure ??= e;
+        continue;
+      }
+      await showRepo(snap, group, opts);
+      await chartIslands({ instant: true });
+      return;
+    }
+    set({ loading: null, error: String(failure) });
+  };
+
+  /** Folders the editor has open together (a multi-root workspace), as one archipelago. */
+  const openFolders = async (paths: string[], active: string | null | undefined) => {
+    const backend = get().backend!;
+    const folders: Folder[] = [];
+    let activeRoot = active ?? undefined;
+    for (const p of paths) {
+      const l = await backend.listFolders(p).catch(() => null);
+      if (!l) continue;
+      // A folder inside a repository stands for that repository.
+      const path = l.repoRoot ?? l.path;
+      if (active && sameRepoPath(l.path, active)) activeRoot = path;
+      if (!folders.some((f) => sameRepoPath(f.path, path))) folders.push({ path, name: path.split("/").pop() || path, isRepo: !!l.repoRoot });
+    }
+    if (folders.length > 1) await openGroup({ path: null, name: "Workspace", folders }, { active: activeRoot });
+    else if (paths.length) await get().openRepo(active ?? paths[0]);
+  };
+
+  /** What could stand next to a repository opened by itself: the repositories beside it, and its worktrees. */
+  const findGroup = async (root: string) => {
+    const { backend, remotes } = get();
+    if (!backend) return;
+    const self: Folder = { path: root, name: root.split("/").pop() || root, isRepo: true };
+    const folders: Folder[] = [];
+    const add = (f: Folder) => {
+      if (!folders.some((x) => sameRepoPath(x.path, f.path))) folders.push(f);
+    };
+    let name = self.name;
+    try {
+      const parent = (await backend.listFolders(root)).parent;
+      // Downloads are kept together, but have nothing to do with each other.
+      const beside = parent && !remotes.some((r) => sameRepoPath(r.path, root)) ? await backend.listFolders(parent) : null;
+      if (beside && !beside.repoRoot) {
+        name = beside.name;
+        beside.folders.filter((f) => f.isRepo).forEach(add);
+      }
+    } catch {
+      /* unreadable parent folder: only the worktrees */
+    }
+    add(self);
+    const trees = await backend.listWorktrees(root).catch(() => []);
+    for (const t of trees) if (!t.prunable) add({ path: t.path, name: t.path.split("/").pop() || t.path, isRepo: true });
+    if (get().root === root && !get().group && folders.length > 1) set({ group: { path: null, name, folders } });
+  };
+
+  /** Map the rest of the group around the main island, a few at a time. */
+  const chartIslands = async (opts?: { instant?: boolean }) => {
+    const { backend, group, root, settings, worktrees } = get();
+    const main = mainWorld();
+    if (!backend || !group || !root || !main) return;
+    const seq = ++chartSeq;
+    const folders = pickIslands(group.folders, root, WORLD.maxIslands);
+    const offsets = islandOffsets(folders.length, WORLD.islandSpacing, folders.findIndex((f) => sameRepoPath(f.path, root)), main.offset);
+    const todo = folders.map((f, i) => ({ f, offset: offsets[i] })).filter(({ f }) => !sameRepoPath(f.path, root));
+    let done = 0;
+    const progress = () => (done < todo.length ? `Charting the archipelago… ${done + 1} of ${todo.length + 1}` : null);
+    set({ archipelago: true, loading: progress() });
+    setBounds(offsets);
+    frameAll(opts);
+    // Worktrees of the main island start from its seeds, for the same geography.
+    const mainSeeds = await layoutClient().seeds("main");
+    const failed: string[] = [];
+    const next = async () => {
+      for (let job = todo.shift(); job; job = todo.shift()) {
+        const { f, offset } = job;
+        try {
+          const snap = await readFolder(f);
+          const twin = worktrees.some((t) => sameRepoPath(t.path, snap.root));
+          const seeds = twin ? mainSeeds : await backend.loadLayoutCache(snap.root).catch(() => null);
+          if (seq !== chartSeq) return;
+          const id = islandId(snap.root);
+          if (!get().worlds.some((w) => sameRepoPath(w.root, snap.root))) {
+            layoutClient().init(id, buildLayoutTree(snap), settings.algo, seeds, LOD.eagerDepth);
+            set((s) => ({ worlds: [...s.worlds, { id, root: snap.root, label: snap.nodes[snap.rootId].name, kind: "island", branch: snap.head.branch, offset, snapshot: snap }] }));
+            warnTruncated(snap);
+          }
+        } catch (e) {
+          console.warn("island failed", f.path, e);
+          failed.push(f.name);
+        }
+        if (seq !== chartSeq) return;
+        done++;
+        set({ loading: progress() });
+      }
+    };
+    const total = todo.length;
+    await Promise.all([next(), next(), next()]);
+    if (seq !== chartSeq) return;
+    set({ loading: null });
+    if (failed.length) set({ error: `Couldn't map ${failed.join(", ")}.` });
+    else if (group.folders.length > total + 1) set({ error: `“${group.name}” has ${group.folders.length} folders: showing ${total + 1} of them, repositories first.` });
+    void markWorktrees();
+  };
+
+  /** Mark how the main island's other worktrees differ from it. */
+  const markWorktrees = async () => {
+    const { backend, root, worktrees } = get();
+    const sha = mainWorld()?.snapshot.head.sha;
+    if (!backend || !root) return;
+    const marks = new Map<string, Map<string, CompareMark>>();
+    for (const w of get().worlds) {
+      const tree = w.kind === "island" && sha ? worktrees.find((t) => sameRepoPath(t.path, w.root)) : undefined;
+      const diff = tree && (await backend.compareRefs(root, sha!, tree.head).catch(() => null));
+      if (!diff) continue;
+      const m = new Map<string, CompareMark>();
+      for (const p of diff.added) m.set(nodeId(p), "added");
+      for (const p of diff.modified) m.set(nodeId(p), "modified");
+      for (const r of diff.renamed) m.set(nodeId(r.to), "renamed");
+      marks.set(w.root, m);
+    }
+    if (get().root !== root) return;
+    set((s) => ({ worlds: s.worlds.map((w) => (w.kind === "island" ? { ...w, marks: marks.get(w.root) } : w)) }));
+  };
+
+  /** Open what's on screen again (after a setting that changes the layout). */
+  const reopen = async () => {
+    const { group, archipelago, root } = get();
+    if (!root) return;
+    if (group && archipelago) return openGroup(group, { active: root });
+    const live = get().live;
+    try {
+      await showRepo(await readFolder({ path: root, isRepo: !live || !isPlain(live) }), group, {});
+    } catch (e) {
+      set({ loading: null, error: String(e) });
+    }
+  };
+
   return {
     backend: null,
     error: null,
@@ -346,8 +634,10 @@ export const useApp = create<AppState>((set, get) => {
     refs: [],
     compare: null,
     worktrees: [],
+    group: null,
     archipelago: false,
     selection: null,
+    hoverRoute: null,
     hover: null,
     pin: null,
     highlight: null,
@@ -403,7 +693,9 @@ export const useApp = create<AppState>((set, get) => {
       void get().loadRemotes();
       try {
         const launch = await backend.getLaunchArgs();
-        if (launch.path) await get().openRepo(launch.path);
+        const several = hostFolders();
+        if (several.length > 1) await openFolders(several, launch.path);
+        else if (launch.path) await get().openRepo(launch.path);
       } catch (e) {
         set({ error: String(e) });
       }
@@ -412,65 +704,19 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     async openRepo(path, opts = {}) {
-      const { backend, settings, root: prevRoot } = get();
+      const { backend, settings } = get();
       if (!backend) return;
       set({ loading: `Mapping ${get().remotes.find((r) => sameRepoPath(r.path, path))?.name ?? path}…`, error: null });
       try {
+        // A folder that isn't in a repository: every folder inside it is an island.
+        const listing = await backend.listFolders(path);
+        if (!listing.repoRoot && listing.folders.length) {
+          await openGroup({ path: listing.path, name: listing.name, folders: listing.folders }, opts);
+          return;
+        }
         const snap = await backend.openRepo(path, scanOptions(settings));
-        if (prevRoot && prevRoot !== snap.root) backend.unwatchRepo(prevRoot).catch(() => {});
-        const statuses = new Map<string, FileStatus>();
-        for (const n of Object.values(snap.nodes)) if (n.status && n.status !== "clean") statuses.set(n.id, n.status);
-        snapshotCache.clear();
-        set((s) => ({
-          root: snap.root,
-          repoStack: opts.push && prevRoot ? [...s.repoStack, prevRoot] : s.repoStack,
-          live: snap,
-          worlds: [{ id: "main", root: snap.root, label: snap.nodes[snap.rootId].name, kind: "main", branch: snap.head.branch, offset: [0, 0], snapshot: snap }],
-          statuses,
-          statusVersion: s.statusVersion + 1,
-          history: null,
-          timeline: [],
-          timeIndex: null,
-          compare: null,
-          archipelago: false,
-          worktrees: [],
-          selection: null,
-          pin: null,
-          highlight: null,
-          fileDetails: {},
-          deps: null,
-          tours: [],
-          tourWarnings: [],
-          toursOpen: false,
-          tour: null,
-          viewer: null,
-          changes: [],
-          notes: [],
-          notesShared: false,
-          interior: null,
-          symbols: {},
-          roomChanges: {},
-          roomFocus: null,
-          loading: null,
-        }));
-        depsStale = false;
-        void get().ensureDeps();
-        // What's staged vs not (the snapshot only carries one status per file).
-        void get().refreshStatus();
-        void get().loadNotes();
-        set({ pulls: { data: null, loading: false, error: null, at: 0 }, pullFocus: null });
-        void get().loadPulls();
-        for (const w of [...layoutClient().worlds.keys()]) if (w !== "main") layoutClient().drop(w);
-        const seeds = await backend.loadLayoutCache(snap.root).catch(() => null);
-        layoutClient().init("main", buildLayoutTree(snap), settings.algo, seeds, LOD.eagerDepth);
-        rig.bounds = { minX: -WORLD.islandSpacing * 0.6, maxX: WORLD.islandSpacing * 0.6, minZ: -WORLD.islandSpacing * 0.6, maxZ: WORLD.islandSpacing * 0.6 };
-        rig.flyTo(0, 0, 560, { instant: true });
-        backend.watchRepo(snap.root).catch((e) => console.warn("watch failed", e));
-        void get().loadHistory();
-        backend.getTimeline(snap.root, HISTORY.timelineMax).then((timeline) => set({ timeline })).catch(() => {});
-        backend.listRefs(snap.root).then((refs) => set({ refs })).catch(() => {});
-        backend.listWorktrees(snap.root).then((worktrees) => set({ worktrees })).catch(() => {});
-        document.title = `${snap.nodes[snap.rootId].name} — Gitlands`;
+        await showRepo(snap, null, opts);
+        void findGroup(snap.root);
       } catch (e) {
         set({ loading: null, error: String(e) });
       }
@@ -676,12 +922,13 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     async rescan() {
-      const { backend, root, settings, timeIndex, compare } = get();
+      const { backend, root, timeIndex, compare } = get();
       if (!backend || !root) return;
       try {
-        const snap = await backend.openRepo(root, scanOptions(settings));
-        const statuses = new Map<string, FileStatus>();
-        for (const n of Object.values(snap.nodes)) if (n.status && n.status !== "clean") statuses.set(n.id, n.status);
+        const live = get().live;
+        const snap = await readFolder({ path: root, isRepo: !live || !isPlain(live) });
+        if (get().root !== root) return;
+        const statuses = statusesOf(snap);
         set((s) => ({ live: snap, statuses, statusVersion: s.statusVersion + 1, symbols: dropLive(s.symbols), roomChanges: {} }));
         if (timeIndex === null && !compare) showSnapshot(snap);
         // Shared notes may have come in with a pull.
@@ -697,9 +944,10 @@ export const useApp = create<AppState>((set, get) => {
 
     async refreshStatus() {
       const { backend, root, live } = get();
-      if (!backend || !root || !live) return;
+      if (!backend || !root || !live || isPlain(live)) return;
       try {
         const report = await backend.getStatus(root);
+        if (get().root !== root) return;
         const statuses = new Map<string, FileStatus>();
         let structural = false;
         for (const e of report.entries) {
@@ -719,8 +967,8 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     async loadHistory() {
-      const { backend, root, settings } = get();
-      if (!backend || !root) return;
+      const { backend, root, settings, live } = get();
+      if (!backend || !root || !live || isPlain(live)) return;
       try {
         const history = await backend.getHistory(root, { sinceDays: settings.heatDays, maxCommits: HISTORY.maxCommits });
         if (get().root === root) set({ history });
@@ -779,44 +1027,43 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     async setArchipelago(on) {
-      const { backend, root, worktrees, settings } = get();
-      if (!backend || !root) return;
-      for (const w of get().worlds) if (w.kind === "worktree") layoutClient().drop(w.id);
-      if (!on) {
-        set((s) => ({ archipelago: false, worlds: s.worlds.filter((w) => w.kind === "main") }));
-        rig.bounds = { minX: -WORLD.islandSpacing * 0.6, maxX: WORLD.islandSpacing * 0.6, minZ: -WORLD.islandSpacing * 0.6, maxZ: WORLD.islandSpacing * 0.6 };
+      const { group } = get();
+      if (on) {
+        if (group && mainWorld()) await chartIslands();
         return;
       }
-      const main = mainWorld();
-      const others = worktrees.filter((w) => !w.isMain && w.path.toLowerCase() !== root.toLowerCase());
-      if (!main || !others.length) return;
-      set({ loading: "Charting the archipelago…" });
-      // The same seeds as the main island → identical base geography.
-      const seeds = await layoutClient().seeds("main");
-      const islands: WorldInfo[] = [];
-      for (const [i, wt] of others.entries()) {
-        try {
-          const snap = await backend.openRepo(wt.path, scanOptions(settings));
-          const diff = await backend.compareRefs(root, main.snapshot.head.sha || "HEAD", wt.head).catch(() => null);
-          const marks = new Map<string, CompareMark>();
-          for (const p of diff?.added ?? []) marks.set(nodeId(p), "added");
-          for (const p of diff?.modified ?? []) marks.set(nodeId(p), "modified");
-          for (const r of diff?.renamed ?? []) marks.set(nodeId(r.to), "renamed");
-          for (const n of Object.values(snap.nodes)) if (n.status && n.status !== "clean" && !marks.has(n.id)) marks.set(n.id, "modified");
-          const id = "wt:" + wt.path;
-          islands.push({ id, root: snap.root, label: wt.branch ?? wt.head.slice(0, 7), kind: "worktree", branch: wt.branch, offset: [(i + 1) * WORLD.islandSpacing, 0], snapshot: snap, marks });
-          layoutClient().init(id, buildLayoutTree(snap), settings.algo, seeds, LOD.eagerDepth);
-        } catch (e) {
-          console.warn("worktree failed", wt.path, e);
-        }
-      }
-      const maxX = islands.length * WORLD.islandSpacing + WORLD.islandSpacing * 0.6;
-      rig.bounds = { minX: -WORLD.islandSpacing * 0.6, maxX, minZ: -WORLD.islandSpacing * 0.6, maxZ: WORLD.islandSpacing * 0.6 };
-      set((s) => ({ archipelago: true, loading: null, worlds: [...s.worlds.filter((w) => w.kind === "main"), ...islands] }));
-      rig.flyTo((islands.length * WORLD.islandSpacing) / 2, 0, (islands.length + 1) * WORLD.islandSpacing * 0.5);
+      chartSeq++;
+      for (const w of get().worlds) if (w.kind === "island") layoutClient().drop(w.id);
+      set((s) => ({ archipelago: false, loading: null, worlds: s.worlds.filter((w) => w.kind === "main") }));
+      setBounds();
+      get().flyHome("island");
     },
 
-    select(s) {
+    activateIsland(id) {
+      const { worlds, backend, live, timeIndex, compare } = get();
+      const next = worlds.find((w) => w.id === id);
+      const old = mainWorld();
+      if (!backend || !next || !old || !live || next.kind === "main") return;
+      const layout = layoutClient();
+      // The island left behind shows its working tree again.
+      if (timeIndex !== null || compare) layout.setTree("main", buildLayoutTree(live));
+      else void layout.seeds("main").then((json) => (json ? backend.saveLayoutCache(old.root, json).catch(() => {}) : undefined));
+      layout.rename("main", islandId(old.root));
+      layout.rename(next.id, "main");
+      const swapped = worlds.map((w): WorldInfo => {
+        if (w === next) return { ...w, id: "main", kind: "main", marks: undefined };
+        if (w === old) return { ...w, id: islandId(old.root), kind: "island", snapshot: live, branch: live.head.branch, marks: undefined };
+        return w;
+      });
+      backend.unwatchRepo(old.root).catch(() => {});
+      set((s) => ({ ...repoState(next.snapshot), statusVersion: s.statusVersion + 1, worlds: swapped }));
+      loadRepo(next.snapshot);
+      // Other islands aren't watched for changes: catch up on what this one missed.
+      if (Date.now() - Date.parse(next.snapshot.scannedAt) > 10_000) void get().rescan();
+    },
+
+    select(target) {
+      const s = target && landOn(target);
       const inside = get().interior;
       if (inside && (s?.id !== inside.id || s.world !== inside.world)) set({ interior: null, roomFocus: null });
       set({ selection: s });
@@ -828,13 +1075,18 @@ export const useApp = create<AppState>((set, get) => {
       }
     },
 
+    setHoverRoute(r) {
+      if (get().hoverRoute !== r) set({ hoverRoute: r });
+    },
+
     setHover(s) {
       const h = get().hover;
       if (h?.id === s?.id && h?.world === s?.world) return;
       set({ hover: s });
     },
 
-    async flyTo(s, opts = {}) {
+    async flyTo(target, opts = {}) {
+      const s = landOn(target);
       const w = get().worlds.find((x) => x.id === s.world);
       if (!w) return;
       await layoutClient().ensure(s.world, [s.id]);
@@ -876,7 +1128,8 @@ export const useApp = create<AppState>((set, get) => {
       }
     },
 
-    async enterInterior(s) {
+    async enterInterior(target) {
+      const s = landOn(target);
       const w = get().worlds.find((x) => x.id === s.world);
       const node = w?.snapshot.nodes[s.id];
       // Only files in a language we can read have rooms.
@@ -908,8 +1161,11 @@ export const useApp = create<AppState>((set, get) => {
       set({ roomFocus: f });
     },
 
-    flyHome() {
-      rig.flyTo(0, 0, 560);
+    flyHome(to) {
+      const [x, z] = mainWorld()?.offset ?? [0, 0];
+      const onIsland = rig.distance >= rig.distanceFor(WORLD.islandFrame) * 0.9;
+      if (get().archipelago && (to === "all" || (!to && onIsland))) frameAll();
+      else rig.flyTo(x, z, WORLD.islandFrame);
     },
 
     async highlightCommit(c) {
@@ -952,7 +1208,7 @@ export const useApp = create<AppState>((set, get) => {
       if (patch.flat !== undefined) rig.setFlat(settings.flat);
       const relayout =
         prev.algo !== settings.algo || prev.showFog !== settings.showFog || prev.excludedDirs.join() !== settings.excludedDirs.join();
-      if (relayout && get().root) void get().openRepo(get().root!, { push: false });
+      if (relayout && get().root) void reopen();
       if (prev.heatDays !== settings.heatDays) void get().loadHistory();
       if (settings.routes && !prev.routes) void get().ensureDeps();
       if (settings.pulls && !prev.pulls) void get().loadPulls({ force: true });
@@ -974,16 +1230,21 @@ export const useApp = create<AppState>((set, get) => {
       const { root, worlds, viewer, interior, timeIndex, compare } = get();
       // Leave the view alone while the user is busy with it.
       if (!root || viewer || interior || timeIndex !== null || compare) return;
-      const path = repoRelative(root, file);
-      const main = worlds.find((w) => w.kind === "main");
-      const node = path && main ? Object.values(main.snapshot.nodes).find((n) => n.path === path) : undefined;
-      if (node && get().selection?.id !== node.id) await get().flyTo({ world: "main", id: node.id });
+      // The file may be on another island: it becomes the main one.
+      const w = worlds.find((x) => x.kind === "main" && repoRelative(root, file)) ?? worlds.find((x) => repoRelative(x.root, file));
+      const path = w && repoRelative(w.root, file);
+      const node = path ? Object.values(w.snapshot.nodes).find((n) => n.path === path) : undefined;
+      if (w && node && (w.kind !== "main" || get().selection?.id !== node.id)) await get().flyTo({ world: w.id, id: node.id });
     },
 
     async loadPulls(opts = {}) {
-      const { backend, root, settings, panel, github } = get();
+      const { backend, root, settings, panel, github, live } = get();
       if (!backend || !root) return;
       if (!settings.pulls && panel !== "pulls") return;
+      if (live && isPlain(live)) {
+        set({ pulls: { data: null, loading: false, error: "This folder isn't a Git repository, so it has no pull requests.", at: Date.now() } });
+        return;
+      }
       if (!opts.force && Date.now() - get().pulls.at < 15_000) return;
       const seq = ++pullsSeq;
       set((s) => ({ pulls: { ...s.pulls, loading: true } }));

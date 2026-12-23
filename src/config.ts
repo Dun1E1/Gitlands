@@ -83,8 +83,11 @@ export const WORLD = {
   heightPerWeight: 0.11,
   minBuildingHeight: 0.5,
   maxBuildingHeight: 9,
-  /** Spacing between worktree islands in the archipelago. */
+  /** Spacing between islands in the archipelago, and the most islands shown at once. */
   islandSpacing: 1250,
+  maxIslands: 24,
+  /** Radius that frames one island. */
+  islandFrame: 560,
   /** Submodule islet radius and distance offshore. */
   isletRadius: 40,
   isletOffshore: 110,
@@ -101,6 +104,8 @@ export const CAMERA = {
   maxDistanceFactor: 2.6,
   /** Fly-to: target region fills this share of the view height. */
   flyFill: 0.86,
+  /** Framing several islands: they fill this share of the view. */
+  boxFill: 0.92,
   flyDurationMs: 750,
   wheelZoomFactor: 0.0012,
   keyPanSpeed: 0.9,

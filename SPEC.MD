@@ -57,7 +57,7 @@ Rules:
 ## 3. Terminology note: "worktree"
 
 In this spec, the **working tree** means the repo's directory and file hierarchy, which is what the map shows.
-Git's actual `git worktree` feature (several checkouts of one repo) is supported as an **archipelago view** (§6.5): each worktree is a separate island with the same geography, so they can be compared side by side.
+Git's actual `git worktree` feature (several checkouts of one repo) is part of the **archipelago view** (§6.5): every project folder is an island, and worktrees of the same repo have the same geography, so they can be compared side by side.
 
 ---
 
@@ -181,13 +181,16 @@ Live, from `git status`:
 - **Timeline slider** at the bottom: scrub through commit history. The map morphs: new files "grow" out of the ground, deleted ones sink, regions expand and shrink smoothly. Layout stability (§7.3) makes this possible.
 - **Branch compare** (`base…head`): added = green new buildings rising, removed = ghosts, modified = scaffolding. Great for PR review ("what part of the world does this PR touch?").
 
-### 6.5 Archipelago: worktrees and submodules
-- Each `git worktree` is a separate island in the same sea, with an identical base layout, labeled with its branch. Differences between worktrees are highlighted.
+### 6.5 Archipelago: folders, worktrees and submodules
+- Opening a folder that isn't in a Git repository shows **every folder directly inside it** as an island in the same sea, Git repository or not (up to 24, repositories first). A plain folder has a map but no status, history or branches.
+- Opening a repository shows only that one; 🏝🏝 adds the repositories next to it in the same parent folder, and its `git worktree`s elsewhere. A multi-root VS Code workspace opens each of its folders as an island.
+- One island is the active one: toolbar, panels, search, routes and tours are about it. Clicking (or flying into) another island makes that one active, where it stands.
+- Worktrees of the active repo share its base layout and are labeled with their branch; differences are highlighted.
 - Submodules are small islands connected to the parent by a bridge at the folder where they're mounted. Entering the bridge loads that repo.
 
 ### 6.6 v2 / stretch (don't build until v1 is done)
 - **Interiors**: zoom into a file to see rooms for classes and functions (tree‑sitter).
-- **Trade routes**: import and dependency edges drawn as roads or boats between regions.
+- **Trade routes**: import edges drawn as arcs between regions and files, with arrowheads toward what's imported. Places that import each other get their own color; hovering a route lists its imports.
 - **Tours**: a guided camera path through important places (README → entry point → core modules), auto‑generated or authored in a `.gitlands.yml`.
 - **Annotations**: user pins and notes saved to `.gitlands/notes.json` (optionally committed, so teams share a map).
 - Light Git actions from the map (stage or unstage a file, open diff). No commit/push UI in v1.

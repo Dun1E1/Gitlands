@@ -46,6 +46,8 @@ pub fn run(launch_path: Option<String>) {
         })
         .invoke_handler(tauri::generate_handler![
             commands::open_repo,
+            commands::list_folders,
+            commands::open_folder,
             commands::resolve_root,
             commands::get_status,
             commands::get_history,

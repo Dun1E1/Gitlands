@@ -1,7 +1,7 @@
 /** Runs first every frame: camera rig → curvature → LOD views → layout requests. */
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
-import type { PerspectiveCamera } from "three";
+import { Fog, type PerspectiveCamera } from "three";
 import { LAYOUT, WORLD } from "../config";
 import { layoutClient } from "../layout/client";
 import { useApp } from "../store";
@@ -26,13 +26,18 @@ export function FrameDriver({ onViews }: { onViews?: () => void }) {
     rig.apply(cam);
     cam.updateMatrixWorld();
 
-    const { settings, worlds, layoutTick } = useApp.getState();
+    const { settings, worlds, layoutTick, archipelago } = useApp.getState();
     const reduced = prefersReducedMotion(settings);
     shared.uTime.value = state.clock.elapsedTime;
     shared.uMotion.value = reduced ? 0 : 1;
     // Rolling horizon only when zoomed far out (and never in flat/reduced-motion mode).
     const far = Math.max(0, Math.min(1, (rig.distance - LAYOUT.worldRadius * 0.5) / (LAYOUT.worldRadius * 1.5)));
-    shared.uCurve.value = settings.curvature && !settings.flat && !reduced ? WORLD.curvature * far * (LAYOUT.worldRadius / Math.max(rig.distance, 1)) : 0;
+    // An archipelago (or a narrow view) is seen from much higher: keep the haze behind it.
+    if (state.scene.fog instanceof Fog) {
+      state.scene.fog.near = Math.max(2500, rig.distance * 1.3);
+      state.scene.fog.far = Math.max(9000, rig.distance * 4);
+    }
+    shared.uCurve.value = settings.curvature && !archipelago && !settings.flat && !reduced ? WORLD.curvature * far * (LAYOUT.worldRadius / Math.max(rig.distance, 1)) : 0;
     shared.uCurveCenter.value.set(rig.x, rig.z);
 
     const worldsKey = worlds.map((w) => w.id).join("|");

@@ -11,6 +11,7 @@ import type {
   CompareResult,
   DepGraph,
   FileContent,
+  FolderListing,
   FileSymbols,
   FileDetails,
   FileDiff,
@@ -31,6 +32,10 @@ import type {
 export interface Backend {
   kind: "tauri" | "http";
   openRepo(path: string, options?: ScanOptions): Promise<RepoSnapshot>;
+  /** The folders directly inside `path`, and the repository it is in (if any). */
+  listFolders(path: string): Promise<FolderListing>;
+  /** Map a folder that may not be a Git repository. */
+  openFolder(path: string, options?: ScanOptions): Promise<RepoSnapshot>;
   resolveRoot(path: string): Promise<string>;
   getStatus(root: string): Promise<StatusReport>;
   getHistory(root: string, opts: HistoryOpts): Promise<HistorySummary>;
@@ -81,6 +86,8 @@ function makeBackend(kind: Backend["kind"], call: Call, onEvent: Backend["onEven
   return {
     kind,
     openRepo: (path, options) => c("open_repo", { path, options }),
+    listFolders: (path) => c("list_folders", { path }),
+    openFolder: (path, options) => c("open_folder", { path, options }),
     resolveRoot: (path) => c("resolve_root", { path }),
     getStatus: (root) => c("get_status", { root }),
     getHistory: (root, opts) => c("get_history", { root, opts }),
@@ -133,7 +140,7 @@ async function tauriBackend(): Promise<Backend> {
   };
   const pickFolder = async () => {
     const { open } = await import("@tauri-apps/plugin-dialog");
-    const r = await open({ directory: true, multiple: false, title: "Open a Git repository" });
+    const r = await open({ directory: true, multiple: false, title: "Open a Git repository, or a folder of projects" });
     return typeof r === "string" ? r : null;
   };
   return makeBackend("tauri", (cmd, args) => invoke(cmd, args), onEvent, pickFolder);

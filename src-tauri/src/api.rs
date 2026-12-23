@@ -2,7 +2,7 @@
 //! (`server.rs`). Every command takes the repo root explicitly so several repos
 //! (worktree islands, submodules) can be open at once.
 
-use crate::repo::{actions, compare, deps, history, scan, snapshot_at, status, worktrees};
+use crate::repo::{actions, compare, deps, folders, history, scan, snapshot_at, status, worktrees};
 use crate::types::*;
 use crate::util::{discover_root, to_slash};
 use crate::watch::{self, Sink};
@@ -38,6 +38,16 @@ fn root_of(root: &str) -> Result<PathBuf> {
 
 pub fn open_repo(path: &str, options: Option<ScanOptions>) -> Result<RepoSnapshot> {
     scan::open_repo(Path::new(path), &options.unwrap_or_default())
+}
+
+/// The folders directly inside `path`, and the repository it is in (if any).
+pub fn list_folders(path: &str) -> Result<FolderListing> {
+    folders::list_folders(Path::new(path))
+}
+
+/// Map a folder that may not be a repository.
+pub fn open_folder(path: &str, options: Option<ScanOptions>) -> Result<RepoSnapshot> {
+    folders::open_folder(Path::new(path), &options.unwrap_or_default())
 }
 
 pub fn get_status(root: &str) -> Result<StatusReport> {
@@ -295,6 +305,8 @@ pub fn dispatch(cmd: &str, args: Value) -> Result<Value> {
     let root = || req(a.root.clone(), "root");
     Ok(match cmd {
         "open_repo" => json!(open_repo(&req(a.path.clone(), "path")?, a.options.clone())?),
+        "list_folders" => json!(list_folders(&req(a.path.clone(), "path")?)?),
+        "open_folder" => json!(open_folder(&req(a.path.clone(), "path")?, a.options.clone())?),
         "resolve_root" => json!(resolve_root(&req(a.path.clone(), "path")?)?),
         "get_status" => json!(get_status(&root()?)?),
         "get_history" => json!(get_history(&root()?, req(a.opts.clone(), "opts")?)?),

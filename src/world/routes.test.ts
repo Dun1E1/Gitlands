@@ -70,6 +70,16 @@ describe("trade routes", () => {
     expect(routes[0]).toMatchObject({ from: { id: idOf("web/src/api/orders.ts") }, to: { id: idOf("web/src/api/client.ts") }, count: 2 });
   });
 
+  it("marks places that import each other, and keeps what each route carries", () => {
+    const both: DepGraph = { ...graph, edges: [...graph.edges, { from: "web/src/api/client.ts", to: "server/main.go", count: 3 }, { from: "server/main.go", to: "web/src/App.tsx", count: 1 }] };
+    const routes = computeRoutes(both, ctx([""], ["", "web", "server"]), null, 10);
+    expect(routes.map((r) => [r.from.id, r.to.id, r.count, r.back, r.role])).toEqual([
+      [idOf("web"), idOf("server"), 3, 1, "mutual"],
+      [idOf("server"), idOf("web"), 1, 3, "mutual"],
+    ]);
+    expect(routes[0].edges).toEqual([{ from: "web/src/api/client.ts", to: "server/main.go", count: 3 }]);
+  });
+
   it("shows a selection's routes in both directions", () => {
     const c = ctx(["", "web", "web/src"], ["", "web", "server", "web/src", "web/src/api"], ["web/src"]);
     const routes = computeRoutes(graph, c, { path: "web/src/api", isDir: true }, 10);

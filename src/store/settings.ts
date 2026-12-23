@@ -1,3 +1,4 @@
+import { inSidebar } from "../lib/host";
 import type { LayoutAlgo } from "../layout/types";
 import type { PaletteName } from "../lib/palette";
 
@@ -64,13 +65,15 @@ export const DEFAULT_SETTINGS: Settings = {
 const KEY = "gitlands.settings.v1";
 
 export function loadSettings(): Settings {
+  // The Side Bar is narrow: there the folder tree opens over the map, when asked for.
+  const defaults = { ...DEFAULT_SETTINGS, tree: !inSidebar() };
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (raw) return { ...defaults, ...JSON.parse(raw) };
   } catch {
     /* storage unavailable */
   }
-  return { ...DEFAULT_SETTINGS };
+  return defaults;
 }
 
 export function saveSettings(s: Settings) {

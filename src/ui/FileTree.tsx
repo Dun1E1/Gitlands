@@ -1,5 +1,6 @@
 /** Left sidebar: the repo as a plain folder tree, kept in sync with the map. */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { inSidebar } from "../lib/host";
 import { PALETTES } from "../lib/palette";
 import { useApp, type CompareMark } from "../store";
 import { dirIdOf } from "../world/colors";
@@ -107,6 +108,8 @@ export function FileTree() {
   const go = (row: TreeRow) => {
     setActive(row.id);
     void flyTo({ world: "main", id: row.id });
+    // In a narrow Side Bar the tree lies over the map: get out of the way of the file.
+    if (inSidebar() && window.innerWidth <= 760 && snap?.nodes[row.id]?.kind === "file") updateSettings({ tree: false });
   };
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -215,7 +218,7 @@ export function FileTree() {
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         onMouseLeave={() => setHover(null)}
       >
-        {rows.length === 0 && <p className="muted small file-tree-empty">{filter ? "No files match." : "This repository is empty."}</p>}
+        {rows.length === 0 && <p className="muted small file-tree-empty">{filter ? "No files match." : "This folder is empty."}</p>}
         <div style={{ height: rows.length * ROW_H, position: "relative" }}>
           {rows.slice(first, last).map((row, k) => {
             const i = first + k;
