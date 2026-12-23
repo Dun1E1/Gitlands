@@ -1,0 +1,56 @@
+name: Open VSX
+
+# Publishes a release's extension packages to Open VSX, the registry that Cursor, Windsurf, VSCodium
+# and other VS Code based editors install from. release.yml starts it for every release; start it by
+# hand ("Run workflow") to publish or retry a tag that is already released.
+#
+# It is its own workflow, not a job in release.yml, because Open VSX's trusted publishing trusts one
+# workflow file, and so that a problem here never fails a release.
+#
+# Signing in: with the OVSX_PAT secret if it is set, else through trusted publishing (GitHub's OIDC
+# token, no secret). The README's "Open VSX" section has the setup.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (for example v0.3.5)
+        required: true
+        type: string
+
+concurrency:
+  group: open-vsx-${{ inputs.tag }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: open-vsx
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Download the extension packages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh release download "$TAG" --pattern "gitlands-vscode-*.vsix"
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          set -euo pipefail
+          auth=""
+          if [ -z "$OVSX_PAT" ]; then
+            echo "OVSX_PAT is not set: using trusted publishing"
+            unset OVSX_PAT
+            auth=--trusted-publishing
+          fi
+          # One package per platform. Try them all, so one failure doesn't hold back the others.
+          failed=0
+          for f in gitlands-vscode-*.vsix; do
+            npx --yes ovsx@1.5.0 publish "$f" --skip-duplicate $auth || { echo "::error::Couldn't publish $f"; failed=1; }
+          done
+          exit "$failed"

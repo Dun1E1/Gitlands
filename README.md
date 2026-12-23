@@ -9,7 +9,9 @@ what's inside (semantic zoom). Live `git status` appears as scaffolding (modifie
 
 **Get it:** desktop installers for Windows, macOS and Linux on the
 [releases page](https://github.com/Dun1E1/WorldTree/releases/latest), or the
-[VS Code extension](https://marketplace.visualstudio.com/items?itemName=YuvalDunye.gitlands).
+[VS Code extension](https://marketplace.visualstudio.com/items?itemName=YuvalDunye.gitlands). Cursor,
+Windsurf, VSCodium and other VS Code based editors get it from
+[Open VSX](https://open-vsx.org/extension/YuvalDunye/gitlands): search for "Gitlands" in their Extensions view.
 
 See [SPEC.MD](SPEC.MD) for the full design. Gitlands is [MIT licensed](LICENSE).
 
@@ -109,3 +111,27 @@ offer to update. The update packages are signed with the updater key: its public
 secret (no password), or the release build fails. Keep a backup of the private key: without it, installed
 apps can't be updated anymore. To build signed installers locally, set `TAURI_SIGNING_PRIVATE_KEY` to the key
 too. (Linux updates itself only as an AppImage; `.deb` and `.rpm` installs update through the package.)
+
+### Open VSX
+
+Every release also starts `.github/workflows/open-vsx.yml`, which publishes the extension to
+[Open VSX](https://open-vsx.org) for Cursor, Windsurf, VSCodium and other VS Code based editors. To publish or
+retry an existing release, run that workflow by hand with its tag.
+
+One-time setup:
+
+1. Create an [Eclipse account](https://accounts.eclipse.org/user/register) with your GitHub username filled in.
+   Sign in to [open-vsx.org](https://open-vsx.org) with GitHub, then under Settings → Profile log in with
+   Eclipse and sign the Publisher Agreement.
+2. Generate a token under Settings → Access Tokens and create the namespace (the `publisher` in
+   `vscode/package.json`): `OVSX_PAT=<token> npx ovsx@1.5.0 create-namespace YuvalDunye`.
+3. In the GitHub repo, under Settings → Environments, create `open-vsx` and give it the token as the secret
+   `OVSX_PAT`. Run the workflow for the latest tag.
+
+To stop storing a token, once the first version is out:
+
+1. [Claim the namespace](https://github.com/EclipseFdn/open-vsx.org/issues/new/choose), which also gives the
+   extension its verified badge.
+2. On open-vsx.org, under Settings → Trusted Publishers, add a GitHub Actions publisher for this repo with the
+   workflow `open-vsx.yml` and the environment `open-vsx`.
+3. Delete the `OVSX_PAT` secret (while it is set, it is used instead) and revoke the token.

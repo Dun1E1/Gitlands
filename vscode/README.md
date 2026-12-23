@@ -1,4 +1,4 @@
-# Gitlands for VS Code
+# Gitlands for VS Code, Cursor and more
 
 See your repository as a cozy, zoomable world map, right next to your code. Folders are lands,
 sub-folders are regions and towns, and files are buildings. Live `git status` shows up on the map:
@@ -29,14 +29,15 @@ Everything the desktop app does works here too: time travel through history, com
 trade routes between files that import each other, notes on the map, tours, and going inside a
 file to see its functions as rooms.
 
-Gitlands needs `git` on your PATH.
+Gitlands needs `git` on your PATH. It works in VS Code and in editors based on it, such as Cursor, Windsurf
+and VSCodium.
 
 ## How it works
 
 The extension runs a small local server (`gitlands --serve`) for the repository and shows its map
 in a panel. The server listens on 127.0.0.1 only and requires a secret token for every call, so
 other web pages can't read your repository through it. In remote windows (SSH, WSL, Codespaces)
-the server runs next to the repository and VS Code forwards it.
+the server runs next to the repository and the editor forwards it.
 
 ## License
 

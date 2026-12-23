@@ -66,7 +66,7 @@ jobs:
             | Windows | `Gitlands_*_x64-setup.exe` (or the `.msi`); ARM laptops: `Gitlands_*_arm64-setup.exe` |
             | macOS (Apple silicon and Intel) | `Gitlands_*_universal.dmg` |
             | Linux | `.AppImage`, `.deb` or `.rpm` (`amd64`/`x86_64`, or `arm64`/`aarch64` for ARM) |
-            | VS Code extension | `gitlands-vscode-<platform>.vsix` (Extensions view → `…` → Install from VSIX) |
+            | VS Code, Cursor, Windsurf, VSCodium | `gitlands-vscode-<platform>.vsix` (Extensions view → `…` → Install from VSIX) |
 
             Gitlands needs `git` installed and on your PATH.
 
@@ -133,8 +133,21 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: gh release edit "${{ github.ref_name }}" --draft=false --latest
 
-  # Publishes the extension once the release is out, to the VS Code Marketplace and to Open VSX
-  # (for Cursor, Windsurf and VSCodium; secret OVSX_PAT, skipped until set).
+  # Publishes the extension to Open VSX (for Cursor, Windsurf, VSCodium, …) once the release is out:
+  # starts open-vsx.yml, which runs on its own and shows its own result.
+  open-vsx:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start the Open VSX workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run open-vsx.yml --ref "$GITHUB_REF_NAME" -f tag="$GITHUB_REF_NAME"
+
+  # Publishes the extension to the VS Code Marketplace once the release is out.
   #
   # The Marketplace no longer takes personal access tokens. The job signs in to Microsoft Entra as
   # the "Gitlands Marketplace publisher" app (repo variables AZURE_CLIENT_ID and AZURE_TENANT_ID)
@@ -163,9 +176,3 @@ jobs:
           allow-no-subscriptions: true
       - name: Publish to the VS Code Marketplace
         run: npx --yes @vscode/vsce@4 publish --azure-credential --skip-duplicate --packagePath gitlands-vscode-*.vsix
-      - name: Publish to Open VSX
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |
-          if [ -z "$OVSX_PAT" ]; then echo "OVSX_PAT not set: skipping Open VSX"; exit 0; fi
-          for f in gitlands-vscode-*.vsix; do npx --yes ovsx publish "$f" --pat "$OVSX_PAT" --skip-duplicate; done

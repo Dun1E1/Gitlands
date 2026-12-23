@@ -70,7 +70,7 @@ function SignIn() {
   const via = data?.signedIn;
   if (via) {
     const who = github.account ? ` as ${github.account}` : "";
-    const how = via === "gh" ? " (GitHub CLI)" : via === "env" ? " ($GITHUB_TOKEN)" : github.source === "editor" ? " (VS Code)" : "";
+    const how = via === "gh" ? " (GitHub CLI)" : via === "env" ? " ($GITHUB_TOKEN)" : github.source === "editor" ? " (your editor)" : "";
     return (
       <p className="pulls-signin muted">
         Signed in to GitHub{who}

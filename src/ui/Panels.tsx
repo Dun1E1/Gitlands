@@ -271,7 +271,7 @@ function GitHubSettings() {
       {on &&
         (inEditorHost() ? (
           github.token ? (
-            <p className="muted small">Signed in through VS Code{github.account ? ` as ${github.account}` : ""}.</p>
+            <p className="muted small">Signed in through your editor{github.account ? ` as ${github.account}` : ""}.</p>
           ) : (
             <button className="btn" onClick={signIn}>
               Sign in with GitHub
