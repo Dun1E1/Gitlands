@@ -127,11 +127,12 @@ One-time setup:
    `vscode/package.json`): `OVSX_PAT=<token> npx ovsx@1.5.0 create-namespace YuvalDunye`.
 3. In the GitHub repo, under Settings → Environments, create `open-vsx` and give it the token as the secret
    `OVSX_PAT`. Run the workflow for the latest tag.
+4. [Claim the namespace](https://github.com/EclipseFdn/open-vsx.org/issues/new/choose) (option 1, with the
+   Marketplace listing and this repo as evidence) and leave the issue open: the Open VSX team closes it when
+   they grant it. Uploads stay hidden until then, because the publisher name also exists on the Marketplace.
 
-To stop storing a token, once the first version is out:
+To stop storing a token, once the namespace is granted:
 
-1. [Claim the namespace](https://github.com/EclipseFdn/open-vsx.org/issues/new/choose), which also gives the
-   extension its verified badge.
-2. On open-vsx.org, under Settings → Trusted Publishers, add a GitHub Actions publisher for this repo with the
+1. On open-vsx.org, under Settings → Trusted Publishers, add a GitHub Actions publisher for this repo with the
    workflow `open-vsx.yml` and the environment `open-vsx`.
-3. Delete the `OVSX_PAT` secret (while it is set, it is used instead) and revoke the token.
+2. Delete the `OVSX_PAT` secret (while it is set, it is used instead) and revoke the token.
