@@ -89,7 +89,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Dun1E1/WorldTree"
+    "url": "https://github.com/Dun1E1/Gitlands"
   },
   "keywords": [
     "git",
@@ -105,8 +105,8 @@
     "color": "#fdf8ef",
     "theme": "light"
   },
-  "homepage": "https://github.com/Dun1E1/WorldTree",
+  "homepage": "https://github.com/Dun1E1/Gitlands",
   "bugs": {
-    "url": "https://github.com/Dun1E1/WorldTree/issues"
+    "url": "https://github.com/Dun1E1/Gitlands/issues"
   }
 }

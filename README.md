@@ -10,7 +10,7 @@ what's inside (semantic zoom). Live `git status` appears as scaffolding (modifie
 Open a folder of projects and each one is an island in the same sea.
 
 **Get it:** desktop installers for Windows, macOS and Linux on the
-[releases page](https://github.com/Dun1E1/WorldTree/releases/latest), or the
+[releases page](https://github.com/Dun1E1/Gitlands/releases/latest), or the
 [VS Code extension](https://marketplace.visualstudio.com/items?itemName=YuvalDunye.gitlands). Cursor,
 Windsurf, VSCodium and other VS Code based editors get it from
 [Open VSX](https://open-vsx.org/extension/YuvalDunye/gitlands): search for "Gitlands" in their Extensions view.

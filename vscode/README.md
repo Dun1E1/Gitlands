@@ -4,7 +4,7 @@ See your repository as a cozy, zoomable world map, right next to your code. Fold
 sub-folders are regions and towns, and files are buildings. Live `git status` shows up on the map:
 scaffolding on modified files, flags on staged ones, blueprints for new files.
 
-![Flying from the whole repository down to a changed file](https://raw.githubusercontent.com/Dun1E1/WorldTree/main/docs/images/fly-in.gif)
+![Flying from the whole repository down to a changed file](https://raw.githubusercontent.com/Dun1E1/Gitlands/main/docs/images/fly-in.gif)
 
 ## Using it
 
@@ -16,15 +16,15 @@ scaffolding on modified files, flags on staged ones, blueprints for new files.
   the Explorer.
 - Right-click a file in the Explorer or an editor tab: **Show This File on the Map**.
 
-![A repository as an island: each folder is a region](https://raw.githubusercontent.com/Dun1E1/WorldTree/main/docs/images/map.png)
+![A repository as an island: each folder is a region](https://raw.githubusercontent.com/Dun1E1/Gitlands/main/docs/images/map.png)
 
 Click a building to see the file's status, last commit, who works on it, and its functions:
 
-![A modified file with its side panel](https://raw.githubusercontent.com/Dun1E1/WorldTree/main/docs/images/git-status.png)
+![A modified file with its side panel](https://raw.githubusercontent.com/Dun1E1/Gitlands/main/docs/images/git-status.png)
 
 Go inside a file and its classes and functions are rooms, sized by their length:
 
-![Inside a file: functions as rooms](https://raw.githubusercontent.com/Dun1E1/WorldTree/main/docs/images/rooms.png)
+![Inside a file: functions as rooms](https://raw.githubusercontent.com/Dun1E1/Gitlands/main/docs/images/rooms.png)
 
 Everything the desktop app does works here too: time travel through history, compare branches,
 trade routes between files that import each other, notes on the map, tours, and going inside a
@@ -42,7 +42,7 @@ the server runs next to the repository and the editor forwards it.
 
 ## License
 
-MIT. Gitlands is open source: https://github.com/Dun1E1/WorldTree
+MIT. Gitlands is open source: https://github.com/Dun1E1/Gitlands
 
 ## Settings
 
