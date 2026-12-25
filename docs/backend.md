@@ -196,7 +196,7 @@ cargo run --manifest-path src-tauri/Cargo.toml -- --dump-json fixtures/sketch
 cargo run --manifest-path src-tauri/Cargo.toml -- --serve fixtures/sketch
 
 # ...and a call to it, in another (bash; use the full path to the repo as root)
-curl -X POST http://127.0.0.1:7420/api/get_status -d '{"root":"C:/WorldTree/WorldTree/fixtures/sketch"}'
+curl -X POST http://127.0.0.1:7420/api/get_status -d '{"root":"C:/Gitlands/fixtures/sketch"}'
 ```
 
 **Good reading order:** `api.rs`, then `server.rs`, `repo/scan.rs`, `repo/mod.rs` and `watch.rs`.
